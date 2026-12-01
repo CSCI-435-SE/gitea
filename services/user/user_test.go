@@ -50,8 +50,11 @@ func TestDeleteUser(t *testing.T) {
 				return
 			}
 		}
+		_, err := auth.GenerateCalendarToken(t.Context(), userID)
+		assert.NoError(t, err)
 		assert.NoError(t, DeleteUser(t.Context(), user, false))
 		unittest.AssertNotExistsBean(t, &user_model.User{ID: userID})
+		unittest.AssertNotExistsBean(t, &auth.CalendarToken{UID: userID})
 		unittest.CheckConsistencyFor(t, &user_model.User{}, &repo_model.Repository{})
 	}
 	test(2)
