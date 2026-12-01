@@ -424,6 +424,7 @@ func prepareMigrationTasks() []*migration {
 		newMigration(344, "Add require two-factor setting to organizations", v1_27.AddRequireTwoFactorToUser),
 		newMigration(345, "Add reason column to notification", v1_27.AddReasonToNotification),
 		newMigration(346, "Add suggestion applied columns to comment", v1_27.AddSuggestionAppliedToComment),
+		newMigration(347, "Add calendar token table", v1_27.AddCalendarTokenTable),
 	}
 	return preparedMigrations
 }
