@@ -15893,6 +15893,73 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/pulls/{index}/suggestions/apply": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "repository"
+        ],
+        "summary": "Apply several review comments' suggestions as one commit on the pull request's head branch",
+        "operationId": "repoApplyPullReviewSuggestions",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "owner of the repo",
+            "name": "owner",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "string",
+            "description": "name of the repo",
+            "name": "repo",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "index of the pull request",
+            "name": "index",
+            "in": "path",
+            "required": true
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ApplyPullReviewSuggestionsOptions"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/responses/AppliedPullReviewSuggestion"
+          },
+          "403": {
+            "$ref": "#/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/responses/notFound"
+          },
+          "409": {
+            "$ref": "#/responses/conflict"
+          },
+          "422": {
+            "$ref": "#/responses/validationError"
+          },
+          "423": {
+            "$ref": "#/responses/repoArchivedError"
+          }
+        }
+      }
+    },
     "/repos/{owner}/{repo}/pulls/{index}/update": {
       "post": {
         "produces": [
@@ -23027,6 +23094,32 @@
       },
       "x-go-package": "gitea.dev/modules/structs"
     },
+    "ApplyPullReviewSuggestionsOptions": {
+      "description": "ApplyPullReviewSuggestionsOptions are options to commit several review comments' suggestions to the pull\nrequest's head branch as one commit",
+      "type": "object",
+      "properties": {
+        "comment_ids": {
+          "description": "the review comments whose suggestions to apply, at most 50",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "x-go-name": "CommentIDs"
+        },
+        "head_sha": {
+          "description": "the head commit the suggestions were reviewed against; refused with 409 once the branch has moved",
+          "type": "string",
+          "x-go-name": "HeadSHA"
+        },
+        "message": {
+          "description": "the commit message; empty means \"Apply N suggestions from code review\"",
+          "type": "string",
+          "x-go-name": "Message"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
     "Attachment": {
       "description": "Attachment a generic attachment",
       "type": "object",
@@ -29278,6 +29371,20 @@
         },
         "resolver": {
           "$ref": "#/definitions/User"
+        },
+        "suggestion_applied_at": {
+          "description": "when the comment's suggestion was applied; null when it was not applied",
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "SuggestionAppliedAt"
+        },
+        "suggestion_applied_by": {
+          "$ref": "#/definitions/User"
+        },
+        "suggestion_applied_commit": {
+          "description": "the commit that applied the comment's suggestion; empty when it was not applied",
+          "type": "string",
+          "x-go-name": "SuggestionAppliedCommit"
         },
         "updated_at": {
           "type": "string",
