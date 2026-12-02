@@ -133,6 +133,7 @@ func GenerateCalendarToken(ctx *context.Context) {
 		ctx.ServerError("GenerateCalendarToken", err)
 		return
 	}
+	ctx.Flash.Success(ctx.Tr("settings.calendar_token_generate_success"))
 	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications#calendar-token")
 }
 

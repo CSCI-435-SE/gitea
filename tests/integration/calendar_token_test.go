@@ -48,6 +48,11 @@ func TestCalendarTokenSettings(t *testing.T) {
 		require.NotEmpty(t, token)
 		return token
 	}
+	flashSuccess := func(t *testing.T) string {
+		flash := session.GetCookieFlashMessage()
+		require.NotNil(t, flash, "no flash message")
+		return flash.SuccessMsg
+	}
 
 	t.Run("AC1 create, then shown on every visit", func(t *testing.T) {
 		heading, token, _ := calendarTokenSection(t, session)
@@ -55,6 +60,7 @@ func TestCalendarTokenSettings(t *testing.T) {
 		assert.Empty(t, token)
 
 		session.MakeRequest(t, NewRequest(t, "POST", "/user/settings/applications/calendar_token"), http.StatusOK)
+		assert.Equal(t, "Your new calendar token has been generated.", flashSuccess(t))
 		_, token, buttons := calendarTokenSection(t, session)
 		require.NotEmpty(t, token)
 		assert.Equal(t, []string{"Regenerate", "Delete"}, buttons)
@@ -70,6 +76,7 @@ func TestCalendarTokenSettings(t *testing.T) {
 		oldToken := haveToken(t)
 
 		session.MakeRequest(t, NewRequest(t, "POST", "/user/settings/applications/calendar_token"), http.StatusOK)
+		assert.Equal(t, "Your new calendar token has been generated.", flashSuccess(t))
 		_, newToken, _ := calendarTokenSection(t, session)
 		require.NotEmpty(t, newToken)
 		assert.NotEqual(t, oldToken, newToken)

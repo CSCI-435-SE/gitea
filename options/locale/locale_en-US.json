@@ -883,6 +883,7 @@
   "settings.calendar_token_create": "Create Calendar Token",
   "settings.calendar_token_regenerate": "Regenerate",
   "settings.calendar_token_regenerate_desc": "Feeds fetched with the current token will stop working, and calendar apps will need the new one. Continue?",
+  "settings.calendar_token_generate_success": "Your new calendar token has been generated.",
   "settings.calendar_token_delete_desc": "Feeds fetched with this token will stop working. Continue?",
   "settings.calendar_token_delete_success": "Your calendar token has been deleted.",
   "settings.calendar_token_unreadable": "Your calendar token can no longer be shown. It still works in calendar apps that already use it. Regenerate it to see a new one.",
