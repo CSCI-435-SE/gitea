@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	issues_model "gitea.dev/models/issues"
+	"gitea.dev/models/unittest"
 	"gitea.dev/modules/git"
+	api "gitea.dev/modules/structs"
+	"gitea.dev/modules/web"
 	"gitea.dev/services/contexttest"
 	pull_service "gitea.dev/services/pull"
 	files_service "gitea.dev/services/repository/files"
@@ -86,4 +90,41 @@ func TestApplyPullReviewSuggestionError(t *testing.T) {
 		applyPullReviewSuggestionError(ctx, &git.ErrPushRejected{Message: "rejected by policy"})
 		assert.Contains(t, resp.Body.String(), "rejected by policy")
 	})
+}
+
+// #203: the batch handler's refusals before and around the service, on fixture repo1's pull request #2. The
+// success path needs a push and is in tests/integration (TestAPIPullReviewApplySuggestions).
+func TestApplyPullReviewSuggestions(t *testing.T) {
+	unittest.PrepareTestEnv(t)
+
+	tooMany := make([]int64, files_service.MaxSuggestionBatch+1)
+	for i := range tooMany {
+		tooMany[i] = 5
+	}
+	cases := []struct {
+		name     string
+		index    int64
+		ids      []int64
+		status   int
+		contains string
+	}{
+		{"AC4 more than 50 IDs", 2, tooMany, http.StatusUnprocessableEntity, "more than 50"},
+		{"a pull request that doesn't exist", 999, []int64{5}, http.StatusNotFound, ""},
+		{"AC5 an unknown ID", 2, []int64{5, 999999}, http.StatusNotFound, "comment 999999"},
+		{"AC5 another pull request's comment", 2, []int64{5, 7}, http.StatusNotFound, "comment 7"},
+		{"AC5 someone else's pending review", 2, []int64{4}, http.StatusNotFound, "comment 4"},                   // user1's pending review 4
+		{"AC6 nothing to apply names the comment", 2, []int64{5}, http.StatusUnprocessableEntity, "(comment 5)"}, // an old-side comment with no suggestion
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, resp := contexttest.MockAPIContext(t, "POST /api/v1/repos/user2/repo1/pulls/2/suggestions/apply")
+			contexttest.LoadUser(t, ctx, 2)
+			contexttest.LoadRepo(t, ctx, 1)
+			ctx.SetPathParam("index", strconv.FormatInt(c.index, 10))
+			web.SetForm(ctx, &api.ApplyPullReviewSuggestionsOptions{CommentIDs: c.ids, HeadSHA: "0000000000000000000000000000000000000000"})
+			ApplyPullReviewSuggestions(ctx)
+			assert.Equal(t, c.status, resp.Code)
+			assert.Contains(t, resp.Body.String(), c.contains)
+		})
+	}
 }
