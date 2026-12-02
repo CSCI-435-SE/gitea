@@ -678,6 +678,11 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 			m.Combo("").Get(user_setting.Applications).
 				Post(web.Bind(forms.NewAccessTokenForm{}), user_setting.ApplicationsPost)
 			m.Post("/delete", user_setting.DeleteApplication)
+
+			m.Group("/calendar_token", func() {
+				m.Post("", user_setting.GenerateCalendarToken)
+				m.Post("/delete", user_setting.DeleteCalendarToken)
+			}, feedEnabled)
 		})
 
 		m.Combo("/keys").Get(user_setting.Keys).

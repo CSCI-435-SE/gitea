@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 
 	"gitea.dev/models/db"
 	"gitea.dev/modules/secret"
@@ -19,6 +21,9 @@ import (
 
 // ErrCalendarTokenNotExist means the user has no calendar token, or no user has the given one
 var ErrCalendarTokenNotExist = util.NewNotExistErrorf("calendar token does not exist")
+
+// ErrCalendarTokenUnreadable means the user's token still works but can't be shown, e.g. after SECRET_KEY changed
+var ErrCalendarTokenUnreadable = errors.New("calendar token cannot be decrypted")
 
 // CalendarToken lets calendar apps fetch a user's .ics feeds without signing in; one per user
 type CalendarToken struct {
@@ -67,7 +72,11 @@ func GetCalendarToken(ctx context.Context, uid int64) (string, error) {
 	if !has {
 		return "", ErrCalendarTokenNotExist
 	}
-	return secret.DecryptSecret(setting.SecretKey, t.TokenEncrypted)
+	token, err := secret.DecryptSecret(setting.SecretKey, t.TokenEncrypted)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrCalendarTokenUnreadable, err)
+	}
+	return token, nil
 }
 
 // GetUserIDByCalendarToken returns the ID of the user who owns the calendar token

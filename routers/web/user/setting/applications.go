@@ -5,11 +5,13 @@
 package setting
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/templates"
 	"gitea.dev/modules/util"
@@ -125,6 +127,39 @@ func DeleteApplication(ctx *context.Context) {
 	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications")
 }
 
+// GenerateCalendarToken creates the user's calendar token, or regenerates it so the old one stops working
+func GenerateCalendarToken(ctx *context.Context) {
+	if _, err := auth_model.GenerateCalendarToken(ctx, ctx.Doer.ID); err != nil {
+		ctx.ServerError("GenerateCalendarToken", err)
+		return
+	}
+	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications#calendar-token")
+}
+
+// DeleteCalendarToken deletes the user's calendar token, so feeds fetched with it stop working
+func DeleteCalendarToken(ctx *context.Context) {
+	if err := auth_model.DeleteCalendarToken(ctx, ctx.Doer.ID); err != nil {
+		ctx.ServerError("DeleteCalendarToken", err)
+		return
+	}
+	ctx.Flash.Success(ctx.Tr("settings.calendar_token_delete_success"))
+	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications#calendar-token")
+}
+
+func loadCalendarTokenData(ctx *context.Context) {
+	token, err := auth_model.GetCalendarToken(ctx, ctx.Doer.ID)
+	switch {
+	case err == nil:
+		ctx.Data["CalendarToken"] = token
+	case errors.Is(err, util.ErrNotExist):
+	case errors.Is(err, auth_model.ErrCalendarTokenUnreadable):
+		log.Warn("Unable to show the calendar token of user %d, maybe SECRET_KEY changed: %v", ctx.Doer.ID, err)
+		ctx.Data["CalendarTokenUnreadable"] = true
+	default:
+		ctx.ServerError("GetCalendarToken", err)
+	}
+}
+
 func loadApplicationsData(ctx *context.Context) {
 	ctx.Data["AccessTokenScopePublicOnly"] = auth_model.AccessTokenScopePublicOnly
 	tokens, err := db.Find[auth_model.AccessToken](ctx, auth_model.ListAccessTokensOptions{UserID: ctx.Doer.ID})
@@ -133,6 +168,13 @@ func loadApplicationsData(ctx *context.Context) {
 		return
 	}
 	ctx.Data["Tokens"] = tokens
+	ctx.Data["EnableFeed"] = setting.Other.EnableFeed
+	if setting.Other.EnableFeed {
+		loadCalendarTokenData(ctx)
+		if ctx.Written() {
+			return
+		}
+	}
 	ctx.Data["EnableOAuth2"] = setting.OAuth2.Enabled
 
 	// Handle specific ordered token categories for admin or non-admin users

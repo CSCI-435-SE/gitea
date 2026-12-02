@@ -10,6 +10,8 @@ import (
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/unittest"
+	"gitea.dev/modules/setting"
+	"gitea.dev/modules/test"
 	"gitea.dev/modules/util"
 
 	"github.com/stretchr/testify/assert"
@@ -87,4 +89,18 @@ func TestCalendarTokenNotStoredAsIs(t *testing.T) {
 	assert.NotContains(t, row.TokenEncrypted, token)
 	hash := sha256.Sum256([]byte(token)) // one-way and unsalted, as remember-me tokens are (services/auth/auth_token.go)
 	assert.Equal(t, hex.EncodeToString(hash[:]), row.TokenHash)
+}
+
+func TestCalendarTokenSecretKeyChanged(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	token, err := auth_model.GenerateCalendarToken(t.Context(), 2)
+	require.NoError(t, err)
+	defer test.MockVariableValue(&setting.SecretKey, setting.SecretKey+"-changed")()
+
+	_, err = auth_model.GetCalendarToken(t.Context(), 2)
+	assert.ErrorIs(t, err, auth_model.ErrCalendarTokenUnreadable)
+	uid, err := auth_model.GetUserIDByCalendarToken(t.Context(), token)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, uid)
 }
