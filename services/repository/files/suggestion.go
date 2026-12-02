@@ -64,6 +64,19 @@ func (err ErrSuggestionAt) Unwrap() error {
 	return err.Err
 }
 
+// ErrSuggestionsOverlap names the two suggestions in a batch that change the same line, so the API can say which (#203 AC4)
+type ErrSuggestionsOverlap struct {
+	First, Second *issues_model.Comment
+}
+
+func (err ErrSuggestionsOverlap) Error() string {
+	return fmt.Sprintf("comments %d and %d: %v", err.First.ID, err.Second.ID, ErrSuggestionOverlap)
+}
+
+func (err ErrSuggestionsOverlap) Unwrap() error {
+	return ErrSuggestionOverlap
+}
+
 // ErrSuggestionProtectedBranch means branch protection stops the doer from pushing to the head branch (#156 AC6)
 type ErrSuggestionProtectedBranch struct {
 	Branch string
@@ -174,6 +187,9 @@ func ApplySuggestions(ctx context.Context, doer *user_model.User, pr *issues_mod
 			return "", ErrSuggestionBatchDuplicate
 		}
 		edit, err := suggestionEditFor(ctx, doer, pr, comment)
+		if errors.Is(err, ErrSuggestionNotApplicable) {
+			err = ErrSuggestionAt{Comment: comment, Err: err} // a batch names the comment (#203 AC6)
+		}
 		if err != nil {
 			return "", err
 		}
@@ -282,7 +298,7 @@ func applySuggestionsToContent(content string, edits []suggestionEdit) (string, 
 	slices.SortFunc(edits, func(a, b suggestionEdit) int { return cmp.Compare(b.comment.Line, a.comment.Line) })
 	for i := 1; i < len(edits); i++ {
 		if edits[i].comment.Line >= edits[i-1].startLine() {
-			return "", ErrSuggestionOverlap
+			return "", ErrSuggestionsOverlap{First: edits[i].comment, Second: edits[i-1].comment}
 		}
 	}
 	for _, edit := range edits {

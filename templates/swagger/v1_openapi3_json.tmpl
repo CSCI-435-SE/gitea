@@ -2679,6 +2679,32 @@
         "type": "object",
         "x-go-package": "gitea.dev/modules/structs"
       },
+      "ApplyPullReviewSuggestionsOptions": {
+        "description": "ApplyPullReviewSuggestionsOptions are options to commit several review comments' suggestions to the pull\nrequest's head branch as one commit",
+        "properties": {
+          "comment_ids": {
+            "description": "the review comments whose suggestions to apply, at most 50",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array",
+            "x-go-name": "CommentIDs"
+          },
+          "head_sha": {
+            "description": "the head commit the suggestions were reviewed against; refused with 409 once the branch has moved",
+            "type": "string",
+            "x-go-name": "HeadSHA"
+          },
+          "message": {
+            "description": "the commit message; empty means \"Apply N suggestions from code review\"",
+            "type": "string",
+            "x-go-name": "Message"
+          }
+        },
+        "type": "object",
+        "x-go-package": "gitea.dev/modules/structs"
+      },
       "Attachment": {
         "description": "Attachment a generic attachment",
         "properties": {
@@ -8924,6 +8950,20 @@
           },
           "resolver": {
             "$ref": "#/components/schemas/User"
+          },
+          "suggestion_applied_at": {
+            "description": "when the comment's suggestion was applied; null when it was not applied",
+            "format": "date-time",
+            "type": "string",
+            "x-go-name": "SuggestionAppliedAt"
+          },
+          "suggestion_applied_by": {
+            "$ref": "#/components/schemas/User"
+          },
+          "suggestion_applied_commit": {
+            "description": "the commit that applied the comment's suggestion; empty when it was not applied",
+            "type": "string",
+            "x-go-name": "SuggestionAppliedCommit"
           },
           "updated_at": {
             "format": "date-time",
@@ -27886,6 +27926,76 @@
           }
         },
         "summary": "Cancel to dismiss a review for a pull request",
+        "tags": [
+          "repository"
+        ]
+      }
+    },
+    "/repos/{owner}/{repo}/pulls/{index}/suggestions/apply": {
+      "post": {
+        "operationId": "repoApplyPullReviewSuggestions",
+        "parameters": [
+          {
+            "description": "owner of the repo",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name of the repo",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "index of the pull request",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyPullReviewSuggestionsOptions"
+              }
+            }
+          },
+          "required": true,
+          "x-originalParamName": "body"
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/AppliedPullReviewSuggestion"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/validationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/repoArchivedError"
+          }
+        },
+        "summary": "Apply several review comments' suggestions as one commit on the pull request's head branch",
         "tags": [
           "repository"
         ]

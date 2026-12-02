@@ -178,6 +178,9 @@ type swaggerParameterBodies struct {
 	ApplyPullReviewSuggestionOptions api.ApplyPullReviewSuggestionOptions
 
 	// in:body
+	ApplyPullReviewSuggestionsOptions api.ApplyPullReviewSuggestionsOptions
+
+	// in:body
 	SubmitPullReviewOptions api.SubmitPullReviewOptions
 
 	// in:body

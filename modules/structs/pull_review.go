@@ -73,6 +73,14 @@ type PullReviewComment struct {
 
 	HTMLURL     string `json:"html_url"`
 	HTMLPullURL string `json:"pull_request_url"`
+
+	// who applied the comment's suggestion; null when it was not applied
+	SuggestionAppliedBy *User `json:"suggestion_applied_by"`
+	// the commit that applied the comment's suggestion; empty when it was not applied
+	SuggestionAppliedCommit string `json:"suggestion_applied_commit"`
+	// when the comment's suggestion was applied; null when it was not applied
+	// swagger:strfmt date-time
+	SuggestionAppliedAt *time.Time `json:"suggestion_applied_at"`
 }
 
 // CreatePullReviewOptions are options to create a pull request review
@@ -104,6 +112,17 @@ type ApplyPullReviewSuggestionOptions struct {
 	// the head commit the suggestion was reviewed against; refused with 409 once the branch has moved
 	HeadSHA string `json:"head_sha" binding:"Required"`
 	// the commit message; empty means "Apply suggestion from @<reviewer> on <path>"
+	Message string `json:"message"`
+}
+
+// ApplyPullReviewSuggestionsOptions are options to commit several review comments' suggestions to the pull
+// request's head branch as one commit
+type ApplyPullReviewSuggestionsOptions struct {
+	// the review comments whose suggestions to apply, at most 50
+	CommentIDs []int64 `json:"comment_ids"`
+	// the head commit the suggestions were reviewed against; refused with 409 once the branch has moved
+	HeadSHA string `json:"head_sha" binding:"Required"`
+	// the commit message; empty means "Apply N suggestions from code review"
 	Message string `json:"message"`
 }
 

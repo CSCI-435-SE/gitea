@@ -117,6 +117,13 @@ func ToPullReviewComment(ctx context.Context, comment *issues_model.Comment, doe
 		HTMLPullURL:  comment.Issue.HTMLURL(ctx),
 	}
 
+	if comment.SuggestionApplied() { // #203 AC8, AC9
+		apiComment.SuggestionAppliedBy = ToUser(ctx, comment.SuggestionAppliedBy, doer)
+		apiComment.SuggestionAppliedCommit = comment.SuggestionAppliedCommit
+		appliedAt := comment.SuggestionAppliedUnix.AsTime()
+		apiComment.SuggestionAppliedAt = &appliedAt
+	}
+
 	if comment.Line < 0 {
 		apiComment.OldLineNum = comment.UnsignedLine()
 	} else {
