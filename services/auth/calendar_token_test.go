@@ -9,6 +9,7 @@ import (
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/unittest"
+	"gitea.dev/modules/reqctx"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,4 +52,18 @@ func TestCalendarTokenVerify(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCalendarTokenAuthedMethod(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	token, err := auth_model.GenerateCalendarToken(t.Context(), 2)
+	require.NoError(t, err)
+
+	group := NewGroup(&CalendarToken{}, &Session{})
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/user2/repo2/issues.ics?calendar_token="+token, nil)
+	data := reqctx.ContextData{}
+	u, err := group.Verify(req, nil, data, nil)
+	require.NoError(t, err)
+	require.NotNil(t, u)
+	assert.Equal(t, CalendarTokenMethodName, data["AuthedMethod"], "how the feed tells a calendar token sign-in apart")
 }
