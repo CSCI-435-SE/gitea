@@ -4,6 +4,7 @@
 package timeutil
 
 import (
+	"sync/atomic"
 	"time"
 
 	"gitea.dev/modules/setting"
@@ -13,8 +14,8 @@ import (
 type TimeStamp int64
 
 var (
-	// mockNow is NOT concurrency-safe!!
-	mockNow time.Time
+	// mockNow holds mocked Unix seconds, 0 = unset; atomic because server goroutines read it while tests set it
+	mockNow atomic.Int64
 
 	// Used for IsZero, to check if timestamp is the zero time instant.
 	timeZeroUnix = time.Time{}.Unix()
@@ -22,19 +23,19 @@ var (
 
 // MockSet sets the time to a mocked time.Time
 func MockSet(now time.Time) func() {
-	mockNow = now
+	mockNow.Store(now.Unix())
 	return MockUnset
 }
 
 // MockUnset will unset the mocked time.Time
 func MockUnset() {
-	mockNow = time.Time{}
+	mockNow.Store(0)
 }
 
 // TimeStampNow returns now int64
 func TimeStampNow() TimeStamp {
-	if !mockNow.IsZero() {
-		return TimeStamp(mockNow.Unix())
+	if now := mockNow.Load(); now != 0 {
+		return TimeStamp(now)
 	}
 	return TimeStamp(time.Now().Unix())
 }
