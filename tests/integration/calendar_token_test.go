@@ -113,6 +113,7 @@ func TestCalendarTokenSettings(t *testing.T) {
 		oldToken := haveToken(t)
 
 		session.MakeRequest(t, NewRequest(t, "POST", "/user/settings/applications/calendar_token/delete"), http.StatusOK)
+		assert.Equal(t, "Your calendar token has been deleted.", flashSuccess(t))
 		_, token, buttons := calendarTokenSection(t, session)
 		assert.Empty(t, token)
 		assert.Len(t, buttons, 1, "only the button to create one")
@@ -245,14 +246,17 @@ func TestCalendarTokenFeeds(t *testing.T) {
 	})
 
 	t.Run("AC2 a regenerated or deleted token opens nothing", func(t *testing.T) {
+		feeds := []string{"/user2/repo2/issues.ics", "/user2/repo2/milestones.ics", "/user2/repo1/issues.ics", "/user2/repo1/milestones.ics"}
 		oldToken := user2Token
 		user2Token = tokenOf(2)
-		for _, url := range []string{"/user2/repo2/issues.ics", "/user2/repo2/milestones.ics", "/user2/repo1/issues.ics", "/user2/repo1/milestones.ics"} {
+		for _, url := range feeds {
 			MakeRequest(t, get(url+"?calendar_token="+oldToken), http.StatusNotFound)
 			MakeRequest(t, get(url+"?calendar_token="+user2Token), http.StatusOK)
 		}
 		require.NoError(t, auth_model.DeleteCalendarToken(t.Context(), 2))
-		MakeRequest(t, get("/user2/repo1/milestones.ics?calendar_token="+user2Token), http.StatusNotFound)
+		for _, url := range feeds {
+			MakeRequest(t, get(url+"?calendar_token="+user2Token), http.StatusNotFound)
+		}
 		user2Token = tokenOf(2)
 	})
 
