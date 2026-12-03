@@ -198,6 +198,7 @@ func TestCalendarTokenFeeds(t *testing.T) {
 			require.NoError(t, err)
 			_, ids = fetch(t, get(url), http.StatusOK)
 			assert.Equal(t, []string{shown}, ids)
+			tu.ID = 0 // MSSQL refuses an explicit value for an identity column, so let it assign one
 			require.NoError(t, db.Insert(t.Context(), tu))
 		}
 	})
