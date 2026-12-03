@@ -4,6 +4,10 @@
 package feed
 
 import (
+	"errors"
+	"net/url"
+
+	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
 	issues_model "gitea.dev/models/issues"
 	access_model "gitea.dev/models/perm/access"
@@ -12,6 +16,7 @@ import (
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/translation"
+	"gitea.dev/modules/util"
 	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/context"
 	feed_service "gitea.dev/services/feed"
@@ -50,7 +55,8 @@ func icalRepoPermission(ctx *context.Context, expensive bool) (access_model.Perm
 	return anonymousRepoPermission(ctx, expensive)
 }
 
-// SetRepoICalFeedLink shows a list page's subscribe button only when an anonymous client could fetch the feed
+// SetRepoICalFeedLink points a list page's subscribe button at the feed when a client without a token can fetch it,
+// otherwise at the viewer's calendar token feed, or at their Calendar Token settings until they have a usable token
 func SetRepoICalFeedLink(ctx *context.Context, feedName string, expensive bool) {
 	if !setting.Other.EnableFeed {
 		return
@@ -60,8 +66,22 @@ func SetRepoICalFeedLink(ctx *context.Context, feedName string, expensive bool) 
 		ctx.ServerError("anonymousRepoPermission", err)
 		return
 	}
+	feedLink := ctx.Repo.RepoLink + "/" + feedName
 	if perm.CanReadAny(unit.TypeIssues, unit.TypePullRequests) {
-		ctx.Data["ICalFeedLink"] = ctx.Repo.RepoLink + "/" + feedName
+		ctx.Data["ICalFeedLink"] = feedLink
+		return
+	}
+	if !ctx.IsSigned || !ctx.Repo.Permission.CanReadAny(unit.TypeIssues, unit.TypePullRequests) {
+		return
+	}
+	token, err := auth_model.GetCalendarToken(ctx, ctx.Doer.ID)
+	switch {
+	case err == nil:
+		ctx.Data["ICalFeedLink"] = feedLink + "?" + auth_service.CalendarTokenParam + "=" + url.QueryEscape(token)
+	case errors.Is(err, util.ErrNotExist), errors.Is(err, auth_model.ErrCalendarTokenUnreadable): // the section explains an unreadable one
+		ctx.Data["ICalFeedLink"] = setting.AppSubURL + "/user/settings/applications#calendar-token"
+	default:
+		ctx.ServerError("GetCalendarToken", err)
 	}
 }
 

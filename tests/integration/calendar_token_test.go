@@ -291,3 +291,76 @@ func TestCalendarTokenFeeds(t *testing.T) {
 		MakeRequest(t, get(url), http.StatusNotFound)
 	})
 }
+
+// subscribeLinks returns where each "Subscribe (iCal)" button on the page links to
+func subscribeLinks(t *testing.T, session *TestSession, page string) []string {
+	t.Helper()
+	resp := session.MakeRequest(t, NewRequest(t, "GET", page), http.StatusOK)
+	var links []string
+	NewHTMLParser(t, resp.Body).Find("a").Each(func(_ int, a *goquery.Selection) {
+		if strings.TrimSpace(a.Text()) == "Subscribe (iCal)" {
+			links = append(links, a.AttrOr("href", ""))
+		}
+	})
+	return links
+}
+
+func TestCalendarTokenSubscribeButton(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+	user2 := loginUser(t, "user2")
+	const settingsLink = "/user/settings/applications#calendar-token"
+	// private: user2/repo2 has no pull request unit, so the pull list is org3/repo3's, which links the issues feed (#100)
+	privateFeeds := map[string]string{
+		"/user2/repo2/milestones": "/user2/repo2/milestones.ics",
+		"/user2/repo2/issues":     "/user2/repo2/issues.ics",
+		"/org3/repo3/pulls":       "/org3/repo3/issues.ics",
+	}
+
+	t.Run("AC9 without a token, the button opens the Calendar Token section", func(t *testing.T) {
+		for page := range privateFeeds {
+			assert.Equal(t, []string{settingsLink}, subscribeLinks(t, user2, page), page)
+		}
+		resp := user2.MakeRequest(t, NewRequest(t, "GET", settingsLink), http.StatusOK)
+		assert.Equal(t, 1, NewHTMLParser(t, resp.Body).Find("#calendar-token").Length())
+	})
+
+	token, err := auth_model.GenerateCalendarToken(t.Context(), 2)
+	require.NoError(t, err)
+
+	t.Run("AC8 with a token, the button subscribes to the private feed", func(t *testing.T) {
+		for page, feed := range privateFeeds {
+			link := feed + "?calendar_token=" + token
+			assert.Equal(t, []string{link}, subscribeLinks(t, user2, page), page)
+			user2.MakeRequest(t, NewRequest(t, "GET", link), http.StatusOK)
+		}
+	})
+
+	t.Run("AC8 signed-out visitors and public repositories, as today", func(t *testing.T) {
+		MakeRequest(t, NewRequest(t, "GET", "/user2/repo2/issues"), http.StatusNotFound)
+		assert.Equal(t, []string{"/user2/repo1/issues.ics"}, subscribeLinks(t, loginUser(t, "user4"), "/user2/repo1/issues"), "no token")
+		assert.Equal(t, []string{"/user2/repo1/issues.ics"}, subscribeLinks(t, user2, "/user2/repo1/issues"))
+		assert.Equal(t, []string{"/user2/repo1/milestones.ics"}, subscribeLinks(t, user2, "/user2/repo1/milestones"))
+	})
+
+	t.Run("Decision 4 a public repository its owner hides from signed-out visitors", func(t *testing.T) {
+		user5Token, err := auth_model.GenerateCalendarToken(t.Context(), 5) // user5 is a member of privated_org
+		require.NoError(t, err)
+		MakeRequest(t, NewRequest(t, "GET", "/privated_org/public_repo_on_private_org/issues.ics"), http.StatusNotFound)
+		link := "/privated_org/public_repo_on_private_org/issues.ics?calendar_token=" + user5Token
+		assert.Equal(t, []string{link}, subscribeLinks(t, loginUser(t, "user5"), "/privated_org/public_repo_on_private_org/issues"))
+	})
+
+	t.Run("token can no longer be shown", func(t *testing.T) {
+		defer test.MockVariableValue(&setting.SecretKey, setting.SecretKey+"-changed")()
+		assert.Equal(t, []string{settingsLink}, subscribeLinks(t, user2, "/user2/repo2/issues"))
+	})
+
+	t.Run("AC11 feeds turned off", func(t *testing.T) {
+		defer test.MockVariableValue(&setting.Other.EnableFeed, false)()
+		user4 := loginUser(t, "user4") // no calendar token
+		for page := range privateFeeds {
+			assert.Empty(t, subscribeLinks(t, user2, page), page)
+		}
+		assert.Empty(t, subscribeLinks(t, user4, "/org3/repo3/issues"))
+	})
+}
