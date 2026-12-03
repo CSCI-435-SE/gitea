@@ -152,7 +152,7 @@ func loadCalendarTokenData(ctx *context.Context) {
 	switch {
 	case err == nil:
 		ctx.Data["CalendarToken"] = token
-	case errors.Is(err, util.ErrNotExist):
+	case errors.Is(err, util.ErrNotExist): // no token yet, so the section offers to create one
 	case errors.Is(err, auth_model.ErrCalendarTokenUnreadable):
 		log.Warn("Unable to show the calendar token of user %d, maybe SECRET_KEY changed: %v", ctx.Doer.ID, err)
 		ctx.Data["CalendarTokenUnreadable"] = true
