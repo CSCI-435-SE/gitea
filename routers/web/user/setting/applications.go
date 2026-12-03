@@ -137,7 +137,7 @@ func GenerateCalendarToken(ctx *context.Context) {
 		return
 	}
 	ctx.Flash.Success(ctx.Tr("settings.calendar_token_generate_success"))
-	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications#calendar-token")
+	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications") // no #calendar-token: it would scroll the message off screen
 }
 
 // DeleteCalendarToken deletes the user's calendar token, so feeds fetched with it stop working
@@ -147,7 +147,7 @@ func DeleteCalendarToken(ctx *context.Context) {
 		return
 	}
 	ctx.Flash.Success(ctx.Tr("settings.calendar_token_delete_success"))
-	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications#calendar-token")
+	ctx.JSONRedirect(setting.AppSubURL + "/user/settings/applications") // no #calendar-token: it would scroll the message off screen
 }
 
 func loadCalendarTokenData(ctx *context.Context) {

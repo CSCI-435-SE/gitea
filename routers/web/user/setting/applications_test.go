@@ -40,7 +40,7 @@ func TestCalendarTokenHandlers(t *testing.T) {
 		contexttest.LoadUser(t, ctx, 2)
 		handler(ctx)
 		require.Equal(t, http.StatusOK, ctx.Resp.WrittenStatus())
-		assert.JSONEq(t, `{"redirect": "/user/settings/applications#calendar-token"}`, resp.Body.String(), "back to the section")
+		assert.JSONEq(t, `{"redirect": "/user/settings/applications"}`, resp.Body.String(), "back to the top of the page, where the message shows")
 		return ctx.Flash.SuccessMsg
 	}
 	owner := func(token string) error {
