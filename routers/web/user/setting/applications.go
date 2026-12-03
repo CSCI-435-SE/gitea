@@ -30,8 +30,9 @@ func Applications(ctx *context.Context) {
 	ctx.Data["PageIsSettingsApplications"] = true
 
 	loadApplicationsData(ctx)
-
-	ctx.HTML(http.StatusOK, tplSettingsApplications)
+	if !ctx.Written() {
+		ctx.HTML(http.StatusOK, tplSettingsApplications)
+	}
 }
 
 // ApplicationsPost response for add user's access token
@@ -60,7 +61,9 @@ func ApplicationsPost(ctx *context.Context) {
 
 	if ctx.HasError() {
 		loadApplicationsData(ctx)
-		ctx.HTML(http.StatusOK, tplSettingsApplications)
+		if !ctx.Written() {
+			ctx.HTML(http.StatusOK, tplSettingsApplications)
+		}
 		return
 	}
 

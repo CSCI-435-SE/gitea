@@ -12,8 +12,10 @@ import (
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/test"
 	"gitea.dev/modules/util"
+	"gitea.dev/modules/web"
 	"gitea.dev/services/context"
 	"gitea.dev/services/contexttest"
+	"gitea.dev/services/forms"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -66,6 +68,17 @@ func TestCalendarTokenHandlers(t *testing.T) {
 		require.NoError(t, owner(token), "the shown token is the one that works")
 		again, _ := shown(t)
 		assert.Equal(t, token, again)
+	})
+
+	t.Run("AC1 still shown when the access token form comes back with an error", func(t *testing.T) {
+		token := haveToken(t)
+		ctx, _ := contexttest.MockContext(t, "POST /user/settings/applications")
+		contexttest.LoadUser(t, ctx, 2)
+		web.SetForm(ctx, &forms.NewAccessTokenForm{Name: "no permission selected"})
+		ApplicationsPost(ctx)
+		require.Equal(t, http.StatusOK, ctx.Resp.WrittenStatus())
+		assert.Contains(t, ctx.Flash.ErrorMsg, "settings.at_least_one_permission", "the page is shown again with the form's error")
+		assert.Equal(t, token, ctx.Data["CalendarToken"])
 	})
 
 	t.Run("AC2 Regenerate", func(t *testing.T) {
