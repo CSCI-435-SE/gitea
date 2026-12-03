@@ -1,7 +1,7 @@
 ---
 source: docs/routers-web.md
-source-hash: 6afdad59b9ad9563
-verified-at: 7123244011
+source-hash: 70ce7787b3fb48a1
+verified-at: 061e93c0af
 ---
 
 <!-- Derived from docs/routers-web.md. Do not edit by hand: fix the reference doc and regenerate
@@ -57,7 +57,7 @@ them.
 
 | Where | What it is for |
 | --- | --- |
-| `routers/web/web.go` | Two functions matter. `Routes` assembles the middleware chain; `registerWebRoutes` declares every URL. |
+| `routers/web/web.go` | `Routes` assembles the middleware chain; `registerWebRoutes` declares every URL; `newWebAuthMiddleware` picks the sign-in methods a request may use. |
 | `routers/web/repo/issue.go` | A good example to copy from: real handlers and the template-name constants beside them. |
 | `routers/common/pagetmpl.go` | `PageGlobalData` — the values every template can rely on being present. |
 | `routers/common/middleware.go` | Session setup. |
@@ -93,6 +93,11 @@ renders nothing *silently*, with no error.
 **Sign-in guards are declared at the top of `registerWebRoutes`**, built by `verifyAuthWithOptions`:
 `reqSignIn`, `reqSignOut`, `optSignIn`, `optExploreSignIn`. A new guard belongs there with them, not
 buried in a subpackage where the next person will not find it.
+
+**Sign-in methods beyond the browser session are opt-in per route**, apart from reverse-proxy auth
+and Windows SSPI, which an administrator turns on site-wide. A feed or download that a program
+fetches lists `webAuth.AllowBasic`, `webAuth.AllowOAuth2` or `webAuth.AllowCalendarToken` before
+its handler; other pages ignore those credentials. Such a sign-in is never saved to the session.
 
 **Repository pages need `context.RepoAssignment`.** That middleware is what loads the repo into
 `ctx.Repo` and works out the visitor's permissions. Pages scoped to a branch or tag add

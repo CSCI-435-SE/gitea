@@ -86,6 +86,39 @@
 			</details>
 		</div>
 
+		{{if .EnableFeed}}
+			<h4 class="ui top attached header" id="calendar-token">
+				{{ctx.Locale.Tr "settings.calendar_token"}}
+			</h4>
+			<div class="ui bottom attached segment">
+				<p>{{ctx.Locale.Tr "settings.calendar_token_desc"}}</p>
+				{{if .CalendarTokenUnreadable}}
+					<p>{{ctx.Locale.Tr "settings.calendar_token_unreadable"}}</p>
+				{{else if .CalendarToken}}
+					<div class="ui fluid action input">
+						<input type="text" value="{{.CalendarToken}}" readonly aria-label="{{ctx.Locale.Tr "settings.calendar_token"}}">
+						<button class="ui basic label button" aria-label="{{ctx.Locale.Tr "copy"}}" data-clipboard-text="{{.CalendarToken}}">
+							{{svg "octicon-copy" 14}}
+						</button>
+					</div>
+				{{end}}
+				<div class="flex-text-block tw-mt-4">
+					{{if or .CalendarToken .CalendarTokenUnreadable}}
+						<button class="ui button link-action" data-url="{{.Link}}/calendar_token" data-modal-confirm="{{ctx.Locale.Tr "settings.calendar_token_regenerate_desc"}}">
+							{{ctx.Locale.Tr "settings.calendar_token_regenerate"}}
+						</button>
+						<button class="ui red button link-action" data-url="{{.Link}}/calendar_token/delete" data-modal-confirm="{{ctx.Locale.Tr "settings.calendar_token_delete_desc"}}">
+							{{ctx.Locale.Tr "settings.delete_token"}}
+						</button>
+					{{else}}
+						<button class="ui primary button link-action" data-url="{{.Link}}/calendar_token">
+							{{ctx.Locale.Tr "settings.calendar_token_create"}}
+						</button>
+					{{end}}
+				</div>
+			</div>
+		{{end}}
+
 		{{if .EnableOAuth2}}
 			{{template "user/settings/grants_oauth2" .}}
 			{{template "user/settings/applications_oauth2" .}}

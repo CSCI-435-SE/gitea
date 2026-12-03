@@ -92,14 +92,16 @@ func optionsCorsHandler() func(next http.Handler) http.Handler {
 }
 
 type AuthMiddleware struct {
-	AllowOAuth2       types.PreMiddlewareProvider
-	AllowBasic        types.PreMiddlewareProvider
-	MiddlewareHandler func(*context.Context)
+	AllowOAuth2        types.PreMiddlewareProvider
+	AllowBasic         types.PreMiddlewareProvider
+	AllowCalendarToken types.PreMiddlewareProvider
+	MiddlewareHandler  func(*context.Context)
 }
 
 func newWebAuthMiddleware() *AuthMiddleware {
 	type keyAllowOAuth2 struct{}
 	type keyAllowBasic struct{}
+	type keyAllowCalendarToken struct{}
 	webAuth := &AuthMiddleware{}
 
 	middlewareSetContextValue := func(key, val any) types.PreMiddlewareProvider {
@@ -114,13 +116,18 @@ func newWebAuthMiddleware() *AuthMiddleware {
 
 	webAuth.AllowBasic = middlewareSetContextValue(keyAllowBasic{}, true)
 	webAuth.AllowOAuth2 = middlewareSetContextValue(keyAllowOAuth2{}, true)
+	webAuth.AllowCalendarToken = middlewareSetContextValue(keyAllowCalendarToken{}, true)
 
 	enableSSPI := setting.IsWindows && auth_model.IsSSPIEnabled(graceful.GetManager().ShutdownContext())
 	webAuth.MiddlewareHandler = func(ctx *context.Context) {
 		allowBasic := ctx.GetContextValue(keyAllowBasic{}) == true
 		allowOAuth2 := ctx.GetContextValue(keyAllowOAuth2{}) == true
+		allowCalendarToken := ctx.GetContextValue(keyAllowCalendarToken{}) == true
 
 		group := auth_service.NewGroup()
+		if allowCalendarToken {
+			group.Add(&auth_service.CalendarToken{}) // before the session, so a subscribe link opened in a browser is its owner's
+		}
 
 		// Most auth methods should ignore the user id stored in the session.
 		// If the auth succeeds, it must use the user id from the auth method to make sure the new login succeeds.
@@ -133,7 +140,7 @@ func newWebAuthMiddleware() *AuthMiddleware {
 
 		// Sessionless means the route's auth can be done without web ui, then it doesn't need to create a session
 		// For example: accessing git via http, access rss feeds, downloading attachments, etc
-		isSessionless := allowOAuth2 || allowBasic
+		isSessionless := allowOAuth2 || allowBasic || allowCalendarToken
 
 		if setting.Service.EnableReverseProxyAuth {
 			// reverse-proxy should before Session, otherwise the header will be ignored if user has login
@@ -678,6 +685,11 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 			m.Combo("").Get(user_setting.Applications).
 				Post(web.Bind(forms.NewAccessTokenForm{}), user_setting.ApplicationsPost)
 			m.Post("/delete", user_setting.DeleteApplication)
+
+			m.Group("/calendar_token", func() {
+				m.Post("", user_setting.GenerateCalendarToken)
+				m.Post("/delete", user_setting.DeleteCalendarToken)
+			}, feedEnabled)
 		})
 
 		m.Combo("/keys").Get(user_setting.Keys).
@@ -1315,8 +1327,8 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 		m.Get("/comments/{id}/attachments", repo.GetCommentAttachments)
 		m.Get("/labels", repo.RetrieveLabelsForList, repo.Labels)
 		m.Get("/milestones", repo.Milestones)
-		m.Get("/milestones.ics", feedEnabled, feed.RepoMilestonesICal) // anonymous-only, see feed.anonymousRepoPermission
-		m.Get("/issues.ics", feedEnabled, feed.RepoIssuesICal)
+		m.Get("/milestones.ics", webAuth.AllowCalendarToken, feedEnabled, feed.RepoMilestonesICal) // see feed.icalRepoPermission
+		m.Get("/issues.ics", webAuth.AllowCalendarToken, feedEnabled, feed.RepoIssuesICal)
 		m.Get("/milestone/{id}", repo.MilestoneIssuesAndPulls)
 		m.Get("/milestone/{id}/burndown", repo.MilestoneBurndownData)
 		m.Get("/calendar", repo.Calendar)

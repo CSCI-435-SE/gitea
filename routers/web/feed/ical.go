@@ -4,6 +4,10 @@
 package feed
 
 import (
+	"errors"
+	"net/url"
+
+	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
 	issues_model "gitea.dev/models/issues"
 	access_model "gitea.dev/models/perm/access"
@@ -12,6 +16,8 @@ import (
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/translation"
+	"gitea.dev/modules/util"
+	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/context"
 	feed_service "gitea.dev/services/feed"
 
@@ -21,8 +27,8 @@ import (
 // ICalMaxItems caps each calendar feed; a variable so tests can lower it
 var ICalMaxItems = 1000
 
-// anonymousRepoPermission is what calendar feeds serve: they never authenticate, so private repositories stay
-// hidden even from members until a dedicated calendar token exists
+// anonymousRepoPermission is what calendar feeds serve without a calendar token: they ignore a signed-in browser
+// session and take no password, so private repositories stay hidden from both
 func anonymousRepoPermission(ctx *context.Context, expensive bool) (access_model.Permission, error) {
 	if setting.Service.RequireSignInViewStrict {
 		return access_model.PermissionNoAccess(), nil // anonymous clients must sign in, which calendar apps cannot
@@ -33,7 +39,24 @@ func anonymousRepoPermission(ctx *context.Context, expensive bool) (access_model
 	return access_model.GetIndividualUserRepoPermission(ctx, ctx.Repo.Repository, nil)
 }
 
-// SetRepoICalFeedLink shows a list page's subscribe button only when an anonymous client could fetch the feed
+// signedInByCalendarToken reports whether the calendar token in the feed's URL signed in its owner
+func signedInByCalendarToken(ctx *context.Context) bool {
+	return ctx.Data["AuthedMethod"] == auth_service.CalendarTokenMethodName
+}
+
+// icalRepoPermission is the calendar token owner's permission, computed again on every fetch, or the anonymous one
+func icalRepoPermission(ctx *context.Context, expensive bool) (access_model.Permission, error) {
+	if signedInByCalendarToken(ctx) {
+		return ctx.Repo.Permission, nil
+	}
+	if ctx.FormString(auth_service.CalendarTokenParam) != "" {
+		return access_model.PermissionNoAccess(), nil // a regenerated, deleted or made-up token opens nothing, even on public repositories
+	}
+	return anonymousRepoPermission(ctx, expensive)
+}
+
+// SetRepoICalFeedLink points a list page's subscribe button at the feed when a client without a token can fetch it,
+// otherwise at the viewer's calendar token feed, or at their Calendar Token settings until they have a usable token
 func SetRepoICalFeedLink(ctx *context.Context, feedName string, expensive bool) {
 	if !setting.Other.EnableFeed {
 		return
@@ -43,8 +66,22 @@ func SetRepoICalFeedLink(ctx *context.Context, feedName string, expensive bool) 
 		ctx.ServerError("anonymousRepoPermission", err)
 		return
 	}
+	feedLink := ctx.Repo.RepoLink + "/" + feedName
 	if perm.CanReadAny(unit.TypeIssues, unit.TypePullRequests) {
-		ctx.Data["ICalFeedLink"] = ctx.Repo.RepoLink + "/" + feedName
+		ctx.Data["ICalFeedLink"] = feedLink
+		return
+	}
+	if !ctx.IsSigned || !ctx.Repo.Permission.CanReadAny(unit.TypeIssues, unit.TypePullRequests) {
+		return
+	}
+	token, err := auth_model.GetCalendarToken(ctx, ctx.Doer.ID)
+	switch {
+	case err == nil:
+		ctx.Data["ICalFeedLink"] = feedLink + "?" + auth_service.CalendarTokenParam + "=" + url.QueryEscape(token)
+	case errors.Is(err, util.ErrNotExist), errors.Is(err, auth_model.ErrCalendarTokenUnreadable): // the section explains an unreadable one
+		ctx.Data["ICalFeedLink"] = setting.AppSubURL + "/user/settings/applications#calendar-token"
+	default:
+		ctx.ServerError("GetCalendarToken", err)
 	}
 }
 
@@ -60,7 +97,7 @@ func parseICalState(state string) optional.Option[bool] {
 	}
 }
 
-// icalIsPull limits the rows to the units an anonymous client can read; callers ensure at least one
+// icalIsPull limits the rows to the units the client can read; callers ensure at least one
 func icalIsPull(canReadIssues, canReadPulls bool) optional.Option[bool] {
 	switch {
 	case canReadIssues && canReadPulls:
@@ -72,11 +109,11 @@ func icalIsPull(canReadIssues, canReadPulls bool) optional.Option[bool] {
 	}
 }
 
-// readableICalPermission writes a 404 unless anonymous clients can read the repository's issues or pulls
+// readableICalPermission writes a 404 unless the client can read the repository's issues or pulls
 func readableICalPermission(ctx *context.Context, expensive bool) (access_model.Permission, bool) {
-	perm, err := anonymousRepoPermission(ctx, expensive)
+	perm, err := icalRepoPermission(ctx, expensive)
 	if err != nil {
-		ctx.ServerError("anonymousRepoPermission", err)
+		ctx.ServerError("icalRepoPermission", err)
 		return perm, false
 	}
 	if !perm.CanReadAny(unit.TypeIssues, unit.TypePullRequests) {
@@ -100,7 +137,11 @@ func repoICalOptions(ctx *context.Context, nameKey string, now timeutil.TimeStam
 
 func writeICal(ctx *context.Context, cal *ics.Calendar) {
 	ctx.Resp.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-	ctx.Resp.Header().Set("Cache-Control", "public, max-age=300") // identical for every client, since it is anonymous-only
+	if signedInByCalendarToken(ctx) {
+		ctx.Resp.Header().Set("Cache-Control", "private, max-age=300") // the token owner's view, kept out of shared caches
+	} else {
+		ctx.Resp.Header().Set("Cache-Control", "public, max-age=300") // identical for every client without a token
+	}
 	if err := cal.SerializeTo(ctx.Resp, ics.WithNewLineWindows); err != nil {
 		ctx.ServerError("Render iCalendar failed", err)
 	}
