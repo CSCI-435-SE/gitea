@@ -1,6 +1,6 @@
 ---
 scope: models/user, models/organization, models/perm, models/auth, models/asymkey
-verified-at: 2629e98ef9
+verified-at: 77aa3bf79d
 ---
 
 # models/user, organization, perm — identities and who can do what
@@ -15,7 +15,7 @@ verified-at: 2629e98ef9
 | `models/user` | `User` (people *and* organisations), email addresses, settings, redirects, follows, blocks |
 | `models/organization` | `Organization`, `Team`, team membership, `team_unit`, `team_repo`, invites |
 | `models/perm` | the `AccessMode` enum; `models/perm/access` computes effective repo permissions |
-| `models/auth` | login sources, access tokens and their scopes, OAuth2, WebAuthn, TOTP |
+| `models/auth` | login sources, access tokens and their scopes, OAuth2, WebAuthn, TOTP, calendar tokens |
 | `models/asymkey` | SSH keys, deploy keys, principals, GPG keys and commit verification |
 
 ## Key files
@@ -30,6 +30,7 @@ verified-at: 2629e98ef9
 | `models/organization/org_two_factor.go` | an org's "require 2FA" policy: `IsTwoFactorBlocked`, `IgnoreTwoFactorPolicy` |
 | `models/user/two_factor_policy.go` | the policy's SQL twins, used by the repo list conditions in `models/repo/repo_list.go` |
 | `models/auth/access_token.go`, `access_token_scope.go` | API tokens and their scopes |
+| `models/auth/calendar_token.go` | each user's calendar token for private iCal feeds |
 | `models/asymkey/ssh_key.go`, `gpg_key.go` | key storage and verification |
 
 ## Conventions & invariants
@@ -51,6 +52,11 @@ verified-at: 2629e98ef9
   compared directly. `MustChangePassword` gates login after admin-created accounts.
 - API tokens carry scopes (`models/auth`), which is what `tokenRequiresScopes` enforces on API
   routes (`routers-api-v1.md`).
+- An API token is shown once, so it is never stored as itself, only as a salted hash
+  (`AccessToken.TokenHash`) and its last eight characters. A token Gitea must show again is stored
+  encrypted with `SECRET_KEY` (`modules/secret` → `EncryptSecret`) plus an unsalted sha256 to find
+  it by, as `models/auth/calendar_token.go` does; after a `SECRET_KEY` change such a token still
+  works but can no longer be shown.
 - **An org can require 2FA** (`User.RequireTwoFactor`). A member or outside collaborator without TOTP or
   WebAuthn is then treated as a non-member, fail-closed: `GetIndividualUserRepoPermission`,
   `HasOrgOrUserVisible`, `Organization.UnitPermission`, `CanCreateOrgRepo` and the per-user conditions

@@ -1,7 +1,7 @@
 ---
 source: docs/services-user-org-auth.md
-source-hash: 9bf30ebf079e43ba
-verified-at: c0092050a4
+source-hash: 3c03946c57ee0093
+verified-at: 77aa3bf79d
 ---
 
 <!-- Derived from docs/services-user-org-auth.md. Do not edit by hand: fix the reference doc and
@@ -51,10 +51,10 @@ a long, careful operation in one place, and never something you do directly.
 | --- | --- |
 | `services/user/user.go`, `delete.go`, `update.go`, `email.go`, `block.go` | Account operations. |
 | `services/org/org.go`, `team.go`, `team_invite.go` | Organisations, teams and invitations. |
-| `services/auth/auth.go`, `interface.go` | The authentication chain and the interface a method implements. |
-| `services/auth/basic.go`, `session.go`, `oauth2.go`, `reverseproxy.go`, `httpsign.go` | The individual methods. |
+| `services/auth/interface.go`, `services/auth/group.go` | The interface a method implements, and the chain that asks each method in turn. |
+| `services/auth/basic.go`, `session.go`, `oauth2.go`, `reverseproxy.go`, `httpsign.go`, `calendar_token.go` | The individual methods. |
 | `services/auth/source/ldap/`, `oauth2/`, `smtp/` | The external sources. |
-| `services/auth/group.go`, `services/auth/source/source_group_sync.go` | Mapping external groups onto teams. |
+| `services/auth/source/source_group_sync.go` | Mapping external groups onto teams. |
 
 ## The rules, and why
 
@@ -63,7 +63,13 @@ method added to it — never a special case inside a router. A router that does 
 is a router that will disagree with the rest of Gitea about who you are.
 
 **Order matters: the first method that claims a request stops the chain.** So adding a method is not
-neutral; where it sits decides what it can shadow.
+neutral; where it sits decides what it can shadow. A method placed after the session method never
+sees a request from someone already signed in through their browser.
+
+**The chain remembers which method won.** It writes that method's name into
+`ctx.Data["AuthedMethod"]`, so a handler that must treat one kind of sign-in differently (a calendar
+feed in `routers/web/feed/ical.go`, the OAuth2 provider in `routers/web/auth/oauth2_provider.go`)
+checks that instead of guessing from the request.
 
 **A login source is a row plus an implementation.** Adding a provider means implementing the source
 interface, not adding a branch to the login handler.
@@ -94,7 +100,8 @@ required.
 reserved-name check and the initial email row — none of which the model layer does, so a
 model-level insert produces an account that is subtly broken.
 
-**Sync teams from an external provider.** The group-sync code, driven from the auth package.
+**Sync teams from an external provider.** The group-sync code, which the LDAP source and OAuth2
+sign-in call each time someone signs in.
 
 ## Traps, and what they look like
 
@@ -104,7 +111,11 @@ URLs share a namespace, which is why there is a reserved-name list. Adding a rou
 *new* registrations, so existing accounts are already out there.
 
 **Your new authentication method never runs.** Something earlier in the chain already claimed the
-request.
+request, often the session, for anyone signed in through a browser.
+
+**Every request on a route answers `401` "Failed to authenticate user".** Your method returned an
+error for a credential it did not recognise, and nothing later in the chain claimed the request.
+Return no user and no error instead, so the request carries on as if no credential had been sent.
 
 **A function named for users behaves oddly on organisations, or the reverse.** Organisations are
 user rows, so the two share machinery. Check which one a function is actually written for.

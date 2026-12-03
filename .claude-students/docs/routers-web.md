@@ -1,6 +1,6 @@
 ---
 scope: routers/web, routers/common, modules/web
-verified-at: 7123244011
+verified-at: 77aa3bf79d
 ---
 
 # routers/web — the HTML route table and page handlers
@@ -23,7 +23,7 @@ verified-at: 7123244011
 
 | Path | What it holds |
 | --- | --- |
-| `routers/web/web.go` | `Routes`, `registerWebRoutes`, `verifyAuthWithOptions` |
+| `routers/web/web.go` | `Routes`, `registerWebRoutes`, `verifyAuthWithOptions`, `newWebAuthMiddleware` |
 | `routers/web/repo/issue.go` | a representative handler set, and the `templates.TplName` constants |
 | `routers/common/pagetmpl.go` | `PageGlobalData` — data every template can rely on |
 | `routers/common/middleware.go` | `MustInitSessioner` |
@@ -47,6 +47,10 @@ verified-at: 7123244011
 - Sign-in guards are local variables built at the top of `registerWebRoutes` from
   `verifyAuthWithOptions`: `reqSignIn`, `reqSignOut`, `optSignIn`, `optExploreSignIn`. A new guard
   is declared there too, not in a subpackage.
+- A web route accepts the browser session and only the other sign-in methods it opts into, by
+  listing `webAuth.AllowBasic`, `webAuth.AllowOAuth2` or `webAuth.AllowCalendarToken` before its
+  handler; `newWebAuthMiddleware` builds each request's method chain from those flags. On such a
+  route no method saves the sign-in to the session (`services-user-org-auth.md`).
 - Repo pages get `context.RepoAssignment` (see `services-context.md`), which fills `ctx.Repo`;
   ref-scoped pages add `context.RepoRefByType`.
 - A POST that takes a form is registered as

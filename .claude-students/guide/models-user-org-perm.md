@@ -1,7 +1,7 @@
 ---
 source: docs/models-user-org-perm.md
-source-hash: 5194230ca692535c
-verified-at: 2629e98ef9
+source-hash: 6b3f9f345adb093b
+verified-at: 77aa3bf79d
 ---
 
 <!-- Derived from docs/models-user-org-perm.md. Do not edit by hand: fix the reference doc and
@@ -45,6 +45,8 @@ to file issues without pushing code. A single per-repository permission cannot e
 - **unit** — one repository feature (code, issues, wiki, actions) — see `models-repo-and-git.md`.
 - **computed permission** — the worked-out answer for one user and one repository.
 - **token scope** — how much an API token may do, independent of what its owner may do.
+- **calendar token** — a per-user secret placed in a calendar feed's address, because a calendar app
+  cannot sign in; it opens the private feeds its owner can read.
 - **hash algorithm** — how passwords are stored so they cannot be read back.
 - **2FA (two-factor authentication)** — a second proof at sign-in besides the password: a code from an
   authenticator app (TOTP) or a security key (WebAuthn).
@@ -65,6 +67,7 @@ to file issues without pushing code. A single per-repository permission cannot e
 | `models/organization/org_two_factor.go` | An organisation's "require 2FA" rule: who it blocks, and the opt-out for clean-up code. |
 | `models/user/two_factor_policy.go` | The same rule as SQL, so repository lists in `models/repo/repo_list.go` agree with it. |
 | `models/auth/access_token.go`, `access_token_scope.go` | API tokens and their scopes. |
+| `models/auth/calendar_token.go` | Each user's calendar token, for private iCal feeds. |
 | `models/asymkey/ssh_key.go`, `gpg_key.go` | SSH and GPG keys. |
 
 ## The rules, and why
@@ -112,6 +115,12 @@ may read, uses a narrower version that only hides a *private* organisation's rep
 
 **API tokens carry their own scopes.** A token is not simply "acting as its owner" — it may be
 limited to a subset, which is what the API's scope guard enforces (`routers-api-v1.md`).
+
+**A token shown once is stored as a hash; a token shown again is stored encrypted.** An API token
+is displayed only when it is created, so Gitea keeps a salted hash and its last eight characters:
+enough to check one and recognise it in a list, never enough to show it. A calendar token is shown again on the settings page, so it is encrypted with the
+instance's `SECRET_KEY` (`modules/secret`), plus an unsalted hash to look it up by. If an
+administrator changes `SECRET_KEY`, such tokens still work but can no longer be shown.
 
 ## How to actually do it
 
