@@ -1,6 +1,6 @@
 ---
 scope: routers/web, routers/common, modules/web
-verified-at: 77aa3bf79d
+verified-at: 061e93c0af
 ---
 
 # routers/web — the HTML route table and page handlers
@@ -47,10 +47,11 @@ verified-at: 77aa3bf79d
 - Sign-in guards are local variables built at the top of `registerWebRoutes` from
   `verifyAuthWithOptions`: `reqSignIn`, `reqSignOut`, `optSignIn`, `optExploreSignIn`. A new guard
   is declared there too, not in a subpackage.
-- A web route accepts the browser session and only the other sign-in methods it opts into, by
-  listing `webAuth.AllowBasic`, `webAuth.AllowOAuth2` or `webAuth.AllowCalendarToken` before its
-  handler; `newWebAuthMiddleware` builds each request's method chain from those flags. On such a
-  route no method saves the sign-in to the session (`services-user-org-auth.md`).
+- A web route accepts the browser session, the sign-in methods an administrator turns on for the
+  whole instance (reverse-proxy auth, and SSPI on Windows), and only the other methods it opts into,
+  by listing `webAuth.AllowBasic`, `webAuth.AllowOAuth2` or `webAuth.AllowCalendarToken` before its
+  handler; `newWebAuthMiddleware` builds each request's method chain from those flags and settings.
+  On such a route no method saves the sign-in to the session (`services-user-org-auth.md`).
 - Repo pages get `context.RepoAssignment` (see `services-context.md`), which fills `ctx.Repo`;
   ref-scoped pages add `context.RepoRefByType`.
 - A POST that takes a form is registered as
