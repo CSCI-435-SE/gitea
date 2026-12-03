@@ -205,7 +205,12 @@ function kbdFromElem(input: HTMLElement): HTMLElement | null {
   return shortcutWrapper(input)?.querySelector<HTMLElement>('kbd') || null;
 }
 
+let globalShortcutInited = false;
+
 export function initGlobalShortcut() {
+  if (globalShortcutInited) return; // a second keydown listener would run single keys twice or drop the first key of a sequence
+  globalShortcutInited = true;
+
   registerGlobalInitFunc('onGlobalShortcut', initShortcutKbd);
   registerGlobalInitFunc('onShortcutLink', initShortcutLink);
   registerGlobalInitFunc('onShortcutHelp', initShortcutHelp);

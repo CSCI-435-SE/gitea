@@ -1,4 +1,4 @@
-import {ShortcutRegistry, areShortcutsEnabled, getShortcuts, setShortcutsEnabled, groupShortcuts, initGlobalShortcut, initShortcutHelp, initShortcutKbd, initShortcutLink} from './shortcut.ts';
+import {ShortcutRegistry, areShortcutsEnabled, getShortcuts, setShortcutsEnabled, groupShortcuts, initGlobalShortcut, initShortcutHelp, initShortcutKbd, initShortcutLink, registerShortcut} from './shortcut.ts';
 
 function setup() {
   const registry = new ShortcutRegistry();
@@ -465,5 +465,37 @@ describe('shortcut hints and links', {concurrent: false}, () => {
 
     press(document.body, 's');
     expect(document.activeElement).toBe(input);
+  });
+});
+
+// test files in one vitest worker share the document and this module, so initGlobalShortcut can run more than once (isolate: false)
+describe('initGlobalShortcut called twice', {concurrent: false}, () => {
+  beforeAll(() => {
+    initGlobalShortcut();
+    initGlobalShortcut();
+  });
+  afterEach(() => {
+    document.body.replaceChildren(); // also ends the shortcuts below, which live as long as their element
+  });
+
+  const add = (keys: string) => {
+    const element = document.createElement('div');
+    document.body.append(element);
+    const action = vi.fn();
+    registerShortcut({keys, description: `run ${keys}`, element, action});
+    return action;
+  };
+
+  test('#171 AC1 a sequence runs once', () => {
+    const action = add('g i');
+    press(document.body, 'g');
+    press(document.body, 'i');
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([true, false])('#171 AC2 a single key runs once, cancelable: %s', (cancelable) => {
+    const action = add('x');
+    press(document.body, 'x', {cancelable});
+    expect(action).toHaveBeenCalledTimes(1);
   });
 });
