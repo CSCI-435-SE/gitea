@@ -283,6 +283,22 @@ func TestCalendarTokenFeeds(t *testing.T) {
 		MakeRequest(t, get(url), http.StatusNotFound)
 	})
 
+	t.Run("a token opens nothing while its owner must set up the enforced 2FA or change their password", func(t *testing.T) {
+		url := "/user2/repo2/issues.ics?calendar_token=" + user2Token
+		MakeRequest(t, get(url), http.StatusOK)
+		func() {
+			defer test.MockVariableValue(&setting.TwoFactorAuthEnforced, true)()
+			MakeRequest(t, get(url), http.StatusNotFound) // user2 has no 2FA
+		}()
+		user2 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+		user2.MustChangePassword = true
+		require.NoError(t, user_model.UpdateUserCols(t.Context(), user2, "must_change_password"))
+		MakeRequest(t, get(url), http.StatusNotFound)
+		user2.MustChangePassword = false
+		require.NoError(t, user_model.UpdateUserCols(t.Context(), user2, "must_change_password"))
+		MakeRequest(t, get(url), http.StatusOK)
+	})
+
 	// must stay last: it deactivates user2
 	t.Run("AC7 a deactivated or prohibited owner's token opens nothing", func(t *testing.T) {
 		url := "/user2/repo2/issues.ics?calendar_token=" + user2Token

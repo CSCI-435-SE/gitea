@@ -10,6 +10,7 @@ import (
 	auth_model "gitea.dev/models/auth"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/log"
+	"gitea.dev/modules/setting"
 	"gitea.dev/modules/util"
 )
 
@@ -28,8 +29,8 @@ func (c *CalendarToken) Name() string {
 	return CalendarTokenMethodName
 }
 
-// Verify returns no user, rather than an error, for an unknown token or an owner who can't sign in,
-// so the feed answers as it does without a token instead of with a 401 or the prohibit-login page
+// Verify returns no user, rather than an error, for an unknown token or an owner who can't sign in, must change
+// their password or lacks enforced 2FA, so the feed answers as it does without a token instead of with a 401 or a web page
 func (c *CalendarToken) Verify(req *http.Request, _ http.ResponseWriter, _ DataStore, _ SessionStore) (*user_model.User, error) {
 	token := req.URL.Query().Get(CalendarTokenParam)
 	if token == "" {
@@ -45,9 +46,19 @@ func (c *CalendarToken) Verify(req *http.Request, _ http.ResponseWriter, _ DataS
 	if err != nil {
 		return nil, err
 	}
-	if !u.IsActive || u.ProhibitLogin {
+	if !u.IsActive || u.ProhibitLogin || u.MustChangePassword {
 		log.Trace("CalendarToken: user[%d] cannot sign in", u.ID)
 		return nil, nil //nolint:nilnil // the auth method is not applicable
+	}
+	if setting.TwoFactorAuthEnforced { // checked here as the API does: web pages read it from the browser session, which a token request lacks
+		has, err := auth_model.HasTwoFactorOrWebAuthn(req.Context(), u.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !has {
+			log.Trace("CalendarToken: user[%d] has not enrolled in the enforced 2FA", u.ID)
+			return nil, nil //nolint:nilnil // the auth method is not applicable
+		}
 	}
 	return u, nil
 }
