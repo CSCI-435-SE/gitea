@@ -7,15 +7,19 @@ package setting
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/templates"
 	"gitea.dev/modules/util"
 	"gitea.dev/modules/web"
+	"gitea.dev/routers/web/feed"
+	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/context"
 	"gitea.dev/services/forms"
 )
@@ -155,6 +159,7 @@ func loadCalendarTokenData(ctx *context.Context) {
 	switch {
 	case err == nil:
 		ctx.Data["CalendarToken"] = token
+		ctx.Data["CalendarDeadlinesLink"] = httplib.MakeAbsoluteURL(ctx, feed.UserDeadlinesICalLink(ctx.Doer)+"?"+auth_service.CalendarTokenParam+"="+url.QueryEscape(token))
 	case errors.Is(err, util.ErrNotExist): // no token yet, so the section offers to create one
 	case errors.Is(err, auth_model.ErrCalendarTokenUnreadable):
 		log.Warn("Unable to show the calendar token of user %d, maybe SECRET_KEY changed: %v", ctx.Doer.ID, err)

@@ -101,6 +101,18 @@
 							{{svg "octicon-copy" 14}}
 						</button>
 					</div>
+					<div id="calendar-deadlines" class="tw-mt-4">
+						<p>
+							<strong>{{ctx.Locale.Tr "settings.calendar_token_deadlines"}}</strong><br>
+							{{ctx.Locale.Tr "settings.calendar_token_deadlines_desc"}}
+						</p>
+						<div class="ui fluid action input">
+							<input type="text" value="{{.CalendarDeadlinesLink}}" readonly aria-label="{{ctx.Locale.Tr "settings.calendar_token_deadlines"}}">
+							<button class="ui basic label button" aria-label="{{ctx.Locale.Tr "copy"}}" data-clipboard-text="{{.CalendarDeadlinesLink}}">
+								{{svg "octicon-copy" 14}}
+							</button>
+						</div>
+					</div>
 				{{end}}
 				<div class="flex-text-block tw-mt-4">
 					{{if or .CalendarToken .CalendarTokenUnreadable}}
