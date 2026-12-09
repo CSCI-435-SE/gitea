@@ -72,7 +72,7 @@ test('r quotes the selection after the existing text, or only moves to the reply
   expect(getShortcuts()).toContainEqual({keys: 'r', description: 'Quote Reply', section: 'Conversation'});
 
   select(text(root, '#first p'), 0, text(root, '#first p:last-child'), 6);
-  // cancelable like a real key press, so a second global listener (another test file's initGlobalShortcut under isolate: false) sees defaultPrevented
+  // cancelable like a real key press
   document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', bubbles: true, cancelable: true}));
   expect(value).toBe('earlier text'); // ignored until the editor has loaded
   expect(editor.focus).not.toHaveBeenCalled();
