@@ -534,16 +534,17 @@ func SubmitReview(ctx context.Context, doer *user_model.User, issue *Issue, revi
 		review.CommitID = commitID
 		review.Stale = stale
 
-		if _, err := sess.ID(review.ID).Cols("content, type, official, commit_id, stale").Update(review); err != nil {
-			return nil, nil, err
-		}
-
 		// make sure the leftover review request is cleared, consistent with CreateReview
+		// do it before the update: holding the updated row while this scans the others can deadlock with MarkReviewsAsStale
 		if reviewType != ReviewTypePending {
 			if _, err := sess.Where(builder.Eq{"reviewer_id": doer.ID, "issue_id": issue.ID, "type": ReviewTypeRequest}).
 				Delete(new(Review)); err != nil {
 				return nil, nil, err
 			}
+		}
+
+		if _, err := sess.ID(review.ID).Cols("content, type, official, commit_id, stale").Update(review); err != nil {
+			return nil, nil, err
 		}
 	}
 
