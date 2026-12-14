@@ -810,6 +810,7 @@ func ExcerptBlob(ctx *context.Context) {
 			// and "diff/comment_form.tmpl" (reply comment) needs them
 			ctx.Data["PageIsPullFiles"] = true
 			ctx.Data["AfterCommitID"] = diffBlobExcerptData.AfterCommitID
+			prepareSuggestionApply(ctx, issue) // revealed suggestions get Apply, as after a reload (#211)
 
 			allComments, err := issues_model.FetchCodeComments(ctx, issue, ctx.Doer, ctx.FormBool("show_outdated"))
 			if err != nil {
