@@ -345,6 +345,42 @@ func TestSubmitReviewClearsStaleReviewRequest(t *testing.T) {
 	assert.NotNil(t, comment)
 }
 
+// #195: the request is deleted before the review is updated, so a failed update must bring it back
+func TestSubmitReviewKeepsReviewRequestOnFailure(t *testing.T) {
+	assert.NoError(t, unittest.PrepareTestDatabase())
+
+	issue := unittest.AssertExistsAndLoadBean(t, &issues_model.Issue{ID: 3})
+	reviewer := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	requestReview, err := issues_model.CreateReview(t.Context(), issues_model.CreateReviewOptions{
+		Type:     issues_model.ReviewTypeRequest,
+		Issue:    issue,
+		Reviewer: reviewer,
+	})
+	assert.NoError(t, err)
+	pendingReview, err := issues_model.CreateReview(t.Context(), issues_model.CreateReviewOptions{
+		Type:     issues_model.ReviewTypePending,
+		Issue:    issue,
+		Reviewer: reviewer,
+	})
+	assert.NoError(t, err)
+
+	// unit tests run on SQLite, where a trigger can make only the update fail
+	_, err = db.Exec(t.Context(), "CREATE TRIGGER fail_review_update BEFORE UPDATE ON review BEGIN SELECT RAISE(ABORT, 'update refused'); END")
+	assert.NoError(t, err)
+	defer func() {
+		_, err := db.Exec(t.Context(), "DROP TRIGGER fail_review_update")
+		assert.NoError(t, err)
+	}()
+
+	_, _, err = issues_model.SubmitReview(t.Context(), reviewer, issue, issues_model.ReviewTypeComment, "looks good", "", false, nil)
+	assert.ErrorContains(t, err, "update refused")
+
+	unittest.AssertExistsAndLoadBean(t, &issues_model.Review{ID: requestReview.ID})
+	review, err := issues_model.GetReviewByID(t.Context(), pendingReview.ID)
+	assert.NoError(t, err)
+	assert.Equal(t, issues_model.ReviewTypePending, review.Type)
+}
+
 func TestAddReviewRequest(t *testing.T) {
 	assert.NoError(t, unittest.PrepareTestDatabase())
 
