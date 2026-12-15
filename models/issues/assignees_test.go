@@ -6,11 +6,14 @@ package issues_test
 import (
 	"testing"
 
+	"gitea.dev/models/db"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/optional"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUpdateAssignee(t *testing.T) {
@@ -90,4 +93,27 @@ func TestMakeIDsFromAPIAssigneesToAdd(t *testing.T) {
 	IDs, err = issues_model.MakeIDsFromAPIAssigneesToAdd(t.Context(), "", []string{"user1", "user2"})
 	assert.NoError(t, err)
 	assert.Equal(t, []int64{1, 2}, IDs)
+}
+
+func TestGetRepoIDsWithAssignedDeadlines(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	// user1 is assigned issues 1 (repo 1, open) and 6 (repo 3, open); add issue 5 (repo 1, closed)
+	require.NoError(t, db.Insert(t.Context(), &issues_model.IssueAssignees{AssigneeID: 1, IssueID: 5}))
+	repoIDs := func(t *testing.T, isClosed optional.Option[bool]) []int64 {
+		ids, err := issues_model.GetRepoIDsWithAssignedDeadlines(t.Context(), 1, isClosed)
+		require.NoError(t, err)
+		return ids
+	}
+	assert.Empty(t, repoIDs(t, optional.None[bool]()), "no deadlines yet")
+
+	for _, id := range []int64{1, 5, 6} {
+		require.NoError(t, issues_model.UpdateIssueCols(t.Context(), &issues_model.Issue{ID: id, DeadlineUnix: 1_700_000_000}, "deadline_unix"))
+	}
+	assert.Equal(t, []int64{1, 3}, repoIDs(t, optional.Some(false)))
+	assert.Equal(t, []int64{1}, repoIDs(t, optional.Some(true)))
+	assert.Equal(t, []int64{1, 3}, repoIDs(t, optional.None[bool]()), "two rows in repo 1, listed once")
+
+	ids, err := issues_model.GetRepoIDsWithAssignedDeadlines(t.Context(), 4, optional.None[bool]())
+	require.NoError(t, err)
+	assert.Empty(t, ids, "someone else's assignments")
 }

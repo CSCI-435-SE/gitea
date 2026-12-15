@@ -70,6 +70,15 @@ func TestCalendarTokenHandlers(t *testing.T) {
 		assert.Equal(t, token, again)
 	})
 
+	t.Run("#102 AC10 the personal deadline feed's URL is shown with the token", func(t *testing.T) {
+		token := haveToken(t)
+		ctx, _ := contexttest.MockContext(t, "user/settings/applications")
+		contexttest.LoadUser(t, ctx, 2)
+		Applications(ctx)
+		require.Equal(t, http.StatusOK, ctx.Resp.WrittenStatus())
+		assert.Equal(t, setting.AppURL+"user2/-/deadlines.ics?calendar_token="+token, ctx.Data["CalendarDeadlinesLink"])
+	})
+
 	t.Run("AC1 still shown when the access token form comes back with an error", func(t *testing.T) {
 		token := haveToken(t)
 		ctx, _ := contexttest.MockContext(t, "POST /user/settings/applications")

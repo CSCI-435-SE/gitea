@@ -1091,6 +1091,7 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 	// end "/repo": create, migrate, search
 
 	m.Group("/{username}/-", func() {
+		m.Get("/deadlines.ics", webAuth.AllowCalendarToken, feedEnabled, feed.UserDeadlinesICal) // see feed.UserDeadlinesICal for who may open it
 		if setting.Packages.Enabled {
 			m.Group("/packages", func() {
 				m.Get("", user.ListPackages)

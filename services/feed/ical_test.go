@@ -88,6 +88,25 @@ func TestIssuesICalSummaryAndURL(t *testing.T) {
 	assert.Equal(t, "https://gitea.example/octo/app/pulls/43", eventProp(events[1], ics.ComponentPropertyUrl))
 }
 
+func TestIssuesICalAcrossRepositories(t *testing.T) {
+	opts := testICalOptions()
+	opts.Repos = map[int64]ICalRepo{
+		10: {FullName: "octo/app", URL: "https://gitea.example/octo/app"},
+		20: {FullName: "acme/backend", URL: "https://gitea.example/acme/backend"},
+	}
+	issues := issues_model.IssueList{
+		{ID: 1, RepoID: 10, Index: 42, Title: "Fix login", DeadlineUnix: endOfDay(10, 14)},
+		{ID: 2, RepoID: 20, Index: 12, Title: "Add SSO", IsPull: true, DeadlineUnix: endOfDay(10, 15)},
+	}
+	_, cal := roundTrip(t, IssuesICal(opts, issues))
+	events := cal.Events()
+	require.Len(t, events, 2)
+	assert.Equal(t, "Fix login (octo/app#42)", eventProp(events[0], ics.ComponentPropertySummary))
+	assert.Equal(t, "Add SSO (acme/backend#12)", eventProp(events[1], ics.ComponentPropertySummary))
+	assert.Equal(t, "https://gitea.example/acme/backend/pulls/12", eventProp(events[1], ics.ComponentPropertyUrl))
+	assert.Equal(t, "issue-2@gitea.example", events[1].Id()) // the same UID as in acme/backend's own feed
+}
+
 func TestMilestonesICal(t *testing.T) {
 	milestones := []*issues_model.Milestone{
 		{ID: 1, Name: "Sprint 3", DeadlineUnix: endOfDay(10, 14)},

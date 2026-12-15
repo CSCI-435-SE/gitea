@@ -9,6 +9,7 @@ import (
 
 	"gitea.dev/models/db"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/optional"
 	"gitea.dev/modules/util"
 
 	"xorm.io/builder"
@@ -61,6 +62,24 @@ func GetAssigneeIDsByIssue(ctx context.Context, issueID int64) ([]int64, error) 
 		Where("issue_id = ?", issueID).
 		Distinct("assignee_id").
 		Find(&userIDs)
+}
+
+// GetRepoIDsWithAssignedDeadlines returns the repositories holding issues or pull requests that are assigned to
+// the user and have a deadline, without checking whether the user can still read them
+func GetRepoIDsWithAssignedDeadlines(ctx context.Context, assigneeID int64, isClosed optional.Option[bool]) ([]int64, error) {
+	cond := builder.Eq{"issue_assignees.assignee_id": assigneeID}.And(builder.Neq{"issue.deadline_unix": 0})
+	if isClosed.Has() {
+		cond = cond.And(builder.Eq{"issue.is_closed": isClosed.Value()})
+	}
+	repoIDs := make([]int64, 0, 10)
+	return repoIDs, db.GetEngine(ctx).
+		Table("issue").
+		Join("INNER", "issue_assignees", "issue.id = issue_assignees.issue_id").
+		Where(cond).
+		Cols("issue.repo_id").
+		Distinct("issue.repo_id").
+		Asc("issue.repo_id").
+		Find(&repoIDs)
 }
 
 // IsUserAssignedToIssue returns true when the user is assigned to the issue
