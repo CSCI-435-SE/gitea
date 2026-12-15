@@ -14,6 +14,7 @@ import (
 	user_model "gitea.dev/models/user"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCreateComment(t *testing.T) {
@@ -113,6 +114,43 @@ func TestFetchCodeComments(t *testing.T) {
 	res, err = issues_model.FetchCodeComments(t.Context(), issue, user2, false)
 	assert.NoError(t, err)
 	assert.Len(t, res, 1)
+}
+
+func TestGetCommentsByIDs(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	ids := func(comments issues_model.CommentList) []int64 {
+		out := make([]int64, 0, len(comments))
+		for _, c := range comments {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+
+	t.Run("#214 AC6 request order, AC7 a repeated ID twice, AC2 a missing ID left out", func(t *testing.T) {
+		comments, err := issues_model.GetCommentsByIDs(t.Context(), []int64{9, 4, 99999, 9})
+		require.NoError(t, err)
+		assert.Equal(t, []int64{9, 4, 9}, ids(comments))
+	})
+
+	t.Run("no IDs", func(t *testing.T) {
+		comments, err := issues_model.GetCommentsByIDs(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Empty(t, comments)
+	})
+
+	// #214 AC5a: comments, reviews and posters take one query each, whatever the batch size
+	for _, batch := range [][]int64{{4, 7}, {4, 7, 9, 10, 11}} {
+		ctx, queries := unittest.CountQueries(t.Context())
+		comments, err := issues_model.GetCommentsByIDs(ctx, batch)
+		require.NoError(t, err)
+		require.NoError(t, comments.LoadReviews(ctx))
+		require.NoError(t, comments.LoadPosters(ctx))
+		assert.EqualValues(t, 3, queries.Load(), "batch %v", batch)
+		for _, c := range comments {
+			assert.NotNil(t, c.Review, "comment %d", c.ID)
+			assert.NotNil(t, c.Poster, "comment %d", c.ID)
+		}
+	}
 }
 
 func TestAsCommentType(t *testing.T) {

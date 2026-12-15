@@ -205,6 +205,18 @@ func TestApplySuggestionsToContent(t *testing.T) {
 		assert.Equal(t, "y\nl2\nl6\n", got)
 	})
 
+	t.Run("#214 AC3 an overlapping pair is named in request order", func(t *testing.T) {
+		single, rangeEnd := edit(3, "l3", "y\n"), edit(4, "l3\nl4", "x\n")
+		for _, order := range [][2]*suggestionEdit{{&rangeEnd, &single}, {&single, &rangeEnd}} {
+			order[0].pos, order[1].pos = 0, 1
+			_, err := applySuggestionsToContent(content, []suggestionEdit{*order[0], *order[1]})
+			var overlap ErrSuggestionsOverlap
+			require.ErrorAs(t, err, &overlap)
+			assert.Equal(t, order[0].comment.Line, overlap.First.Line)
+			assert.Equal(t, order[1].comment.Line, overlap.Second.Line)
+		}
+	})
+
 	t.Run("AC3 an outdated suggestion is named", func(t *testing.T) {
 		_, err := applySuggestionsToContent(content, []suggestionEdit{edit(2, "l2", "x\n"), edit(5, "changed", "y\n")})
 		var at ErrSuggestionAt
@@ -468,6 +480,33 @@ func TestApplySuggestion(t *testing.T) {
 		require.ErrorAs(t, err, &at)
 		assert.ErrorIs(t, err, ErrSuggestionAlreadyApplied)
 		assert.Same(t, comments[1], at.Comment)
+	})
+
+	t.Run("#214 AC5b a batch's reviews and posters take one query each, whatever its size", func(t *testing.T) {
+		pr := loadPR(t, 2)
+		reviewIDs := []int64{5, 7, 8, 9, 21} // published reviews on pull request 2's issue
+		for _, n := range []int{2, 5} {
+			comments := batch(pr, n)
+			for i, c := range comments {
+				c.ReviewID = reviewIDs[i]
+			}
+			ctx, queries := unittest.CountQueries(t.Context())
+			edits, err := suggestionEdits(ctx, owner, pr, comments)
+			require.NoError(t, err)
+			assert.Len(t, edits, n)
+			assert.EqualValues(t, 2, queries.Load(), "batch of %d", n)
+
+			// reviews the web handler already loaded for its visibility check aren't loaded again: posters only
+			comments = batch(pr, n)
+			for i, c := range comments {
+				c.ReviewID = reviewIDs[i]
+			}
+			require.NoError(t, issues_model.CommentList(comments).LoadReviews(t.Context()))
+			ctx, queries = unittest.CountQueries(t.Context())
+			_, err = suggestionEdits(ctx, owner, pr, comments)
+			require.NoError(t, err)
+			assert.EqualValues(t, 1, queries.Load(), "preloaded batch of %d", n)
+		}
 	})
 }
 

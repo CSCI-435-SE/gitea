@@ -6,6 +6,7 @@ package repo
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"testing"
 
@@ -182,6 +183,70 @@ func TestApplySuggestion(t *testing.T) {
 	})
 }
 
+// The batch POST's refusals before anything is applied (#214), against fixture pull request 2 (user2/repo1 #3,
+// issue 3). user2 can push. The mock locale returns message keys and their arguments, not their text.
+func TestApplySuggestions(t *testing.T) {
+	unittest.PrepareTestEnv(t)
+	const branch2Head = "985f0301dba5e7b34be866819cd15ad3d8f508ee"
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+	insert := func(t *testing.T, c *issues_model.Comment) string {
+		require.NoError(t, db.Insert(t.Context(), c))
+		return strconv.FormatInt(c.ID, 10)
+	}
+	codeComment := func(content string, reviewID int64) *issues_model.Comment {
+		return &issues_model.Comment{
+			Type: issues_model.CommentTypeCode, IssueID: 3, PosterID: 4, TreePath: "README.md", Line: 5, ReviewID: reviewID,
+			Patch: "@@ -4,1 +4,2 @@\n \n+And change for branch2", Content: content,
+		}
+	}
+	fix := insert(t, codeComment("```suggestion\nAnd a change for branch2\n```", 0))
+	draft := &issues_model.Review{Type: issues_model.ReviewTypePending, ReviewerID: 4, IssueID: 3} // user4's, unpublished
+	require.NoError(t, db.Insert(t.Context(), draft))
+
+	batch := func(t *testing.T, ids ...string) (*context.Context, *httptest.ResponseRecorder) {
+		ctx, resp := contexttest.MockContext(t, "user2/repo1/pulls/3/files/reviews/comments/apply")
+		contexttest.LoadUser(t, ctx, 2)
+		contexttest.LoadRepo(t, ctx, repo.ID)
+		ctx.SetPathParam("index", "3")
+		ctx.Req.Form = url.Values{"comment_ids": ids}
+		web.SetForm(ctx, &forms.ApplySuggestionForm{HeadCommitID: branch2Head})
+		ApplySuggestions(ctx)
+		return ctx, resp
+	}
+	refused := func(t *testing.T, ctx *context.Context, resp *httptest.ResponseRecorder, message string) {
+		assert.Equal(t, http.StatusBadRequest, ctx.Resp.WrittenStatus())
+		assert.Equal(t, message, test.ParseJSONError(resp.Body.Bytes()).ErrorMessage)
+	}
+
+	// AC2: one message, with no location, for anything that isn't a suggestion the doer can see
+	for name, id := range map[string]string{
+		"not a number":                  "abc",
+		"no such comment":               "999999",
+		"a comment on another PR":       "4", // fixture: a code comment on issue 2
+		"a conversation comment":        insert(t, &issues_model.Comment{Type: issues_model.CommentTypeComment, IssueID: 3, PosterID: 4, Content: "hi"}),
+		"another user's pending review": insert(t, codeComment("```suggestion\ndraft\n```", draft.ID)),
+	} {
+		t.Run("#214 AC2 "+name, func(t *testing.T) {
+			ctx, resp := batch(t, fix, id)
+			refused(t, ctx, resp, "repo.diff.suggestion.batch_not_found")
+		})
+	}
+
+	t.Run("#214 AC1 a visible comment with no suggestion is named", func(t *testing.T) {
+		ctx, resp := batch(t, fix, insert(t, codeComment("no suggestion here", 0)))
+		refused(t, ctx, resp, "repo.diff.suggestion.not_applicable_at:README.md:5")
+	})
+
+	t.Run("#159 AC14 more than 50 IDs are refused before any is looked up", func(t *testing.T) {
+		ids := make([]string, files_service.MaxSuggestionBatch+1)
+		for i := range ids {
+			ids[i] = "abc"
+		}
+		ctx, resp := batch(t, ids...)
+		refused(t, ctx, resp, "repo.diff.suggestion.batch_too_large:50")
+	})
+}
+
 // What the commit itself can refuse, which only a git hook or a race reaches, so these call the error handler
 // directly. The page shows the message with textContent, so it must be plain text (#179 review).
 func TestApplySuggestionError(t *testing.T) {
@@ -195,12 +260,13 @@ func TestApplySuggestionError(t *testing.T) {
 		{"AC6 a protection rule the pre-check doesn't cover, like signed commits", files_service.ErrUserCannotCommit{UserName: "user2"}, "repo.editor.cannot_commit_to_protected_branch:branch2"},
 		{"AC6 a protected file pattern", pull_service.ErrFilePathProtected{Path: "README.md"}, "repo.editor.cannot_commit_to_protected_branch:branch2"},
 		{"AC4 someone pushed while the commit was made", &git.ErrPushOutOfDate{}, "repo.diff.suggestion.head_moved"},
-		// #159: a batch's own refusals, and the suggestion it stopped at named after the message (AC3)
+		// #159: a batch's own refusals, and the suggestion it stopped at named inside the message (#159 AC3, #214 AC4)
 		{"#159 AC12 an empty batch", files_service.ErrSuggestionBatchEmpty, "repo.diff.suggestion.batch_empty"},
 		{"#159 AC14 a batch over the limit", files_service.ErrSuggestionBatchTooLarge, "repo.diff.suggestion.batch_too_large:50"},
 		{"#159 AC13 a suggestion twice", files_service.ErrSuggestionBatchDuplicate, "repo.diff.suggestion.batch_duplicate"},
-		{"#159 AC2 overlapping suggestions", files_service.ErrSuggestionOverlap, "repo.diff.suggestion.batch_overlap"},
-		{"#159 AC3 the outdated suggestion is named", files_service.ErrSuggestionAt{Comment: &issues_model.Comment{TreePath: "docs/a.md", Line: 7}, Err: files_service.ErrSuggestionOutdated}, "repo.diff.suggestion.outdated (docs/a.md:7)"},
+		{"#159 AC2 #214 AC3 overlapping suggestions, both named", files_service.ErrSuggestionsOverlap{First: &issues_model.Comment{TreePath: "docs/a.md", Line: 7}, Second: &issues_model.Comment{TreePath: "docs/b.md", Line: 2}}, "repo.diff.suggestion.batch_overlap_at:docs/a.md:7,docs/b.md:2"},
+		{"#159 AC3 the outdated suggestion is named", files_service.ErrSuggestionAt{Comment: &issues_model.Comment{TreePath: "docs/a.md", Line: 7}, Err: files_service.ErrSuggestionOutdated}, "repo.diff.suggestion.outdated_at:docs/a.md:7"},
+		{"#214 AC1 a batch's comment with no suggestion is named", files_service.ErrSuggestionAt{Comment: &issues_model.Comment{TreePath: "docs/a.md", Line: 7}, Err: files_service.ErrSuggestionNotApplicable}, "repo.diff.suggestion.not_applicable_at:docs/a.md:7"},
 		{"a single Apply's outdated message has no name", files_service.ErrSuggestionOutdated, "repo.diff.suggestion.outdated"},
 	}
 	for _, c := range cases {

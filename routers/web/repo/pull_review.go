@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	issues_model "gitea.dev/models/issues"
@@ -211,29 +212,41 @@ func ApplySuggestions(ctx *context.Context) {
 		applySuggestionError(ctx, "", files_service.ErrSuggestionBatchTooLarge)
 		return
 	}
-	comments := make([]*issues_model.Comment, 0, len(ids))
+	// anything that isn't a suggestion the doer can see gets the same message, so it reveals nothing (#214 AC2)
+	notFound := func() { ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_not_found")) }
+	commentIDs := make([]int64, 0, len(ids))
 	for _, idText := range ids {
 		id, err := strconv.ParseInt(idText, 10, 64)
 		if err != nil {
-			ctx.NotFound(err)
+			notFound()
 			return
 		}
-		comment, err := issues_model.GetCommentByID(ctx, id)
-		if issues_model.IsErrCommentNotExist(err) {
-			ctx.NotFound(err)
-			return
-		} else if err != nil {
-			ctx.ServerError("GetCommentByID", err)
-			return
-		}
-		comments = append(comments, comment)
+		commentIDs = append(commentIDs, id)
 	}
 	if err := issue.LoadPullRequest(ctx); err != nil {
 		ctx.ServerError("LoadPullRequest", err)
 		return
 	}
+	comments, err := issues_model.GetCommentsByIDs(ctx, commentIDs)
+	if err != nil {
+		ctx.ServerError("GetCommentsByIDs", err)
+		return
+	}
+	if err := comments.LoadReviews(ctx); err != nil {
+		ctx.ServerError("LoadReviews", err)
+		return
+	}
+	// the API handler's check (#203 AC5): only the doer's visible code comments on this pull request reach the
+	// service, so a location in its errors can't come from another pull request or someone's draft
+	if len(comments) != len(commentIDs) || slices.ContainsFunc(comments, func(c *issues_model.Comment) bool {
+		return c.IssueID != issue.ID || c.Type != issues_model.CommentTypeCode ||
+			(c.Review != nil && c.Review.Type == issues_model.ReviewTypePending && c.Review.ReviewerID != ctx.Doer.ID)
+	}) {
+		notFound()
+		return
+	}
 
-	_, err := files_service.ApplySuggestions(ctx, ctx.Doer, issue.PullRequest, comments, form.HeadCommitID, form.Message)
+	_, err = files_service.ApplySuggestions(ctx, ctx.Doer, issue.PullRequest, comments, form.HeadCommitID, form.Message)
 	if err != nil {
 		applySuggestionError(ctx, issue.PullRequest.HeadBranch, err)
 		return
@@ -246,11 +259,20 @@ func ApplySuggestions(ctx *context.Context) {
 func applySuggestionError(ctx *context.Context, headBranch string, err error) {
 	var errProtected files_service.ErrSuggestionProtectedBranch
 	var errPushRejected *git.ErrPushRejected
-	where := "" // a batch names the suggestion it stopped at (#159 AC3); a single Apply has no ErrSuggestionAt
-	if at, ok := errors.AsType[files_service.ErrSuggestionAt](err); ok {
-		where = fmt.Sprintf(" (%s:%d)", at.Comment.TreePath, at.Comment.Line)
+	var errOverlap files_service.ErrSuggestionsOverlap
+	location := func(c *issues_model.Comment) string { return fmt.Sprintf("%s:%d", c.TreePath, c.Line) }
+	// a batch names the suggestion it stopped at (#159 AC3) inside the sentence (#214 AC4); a single Apply has no
+	// ErrSuggestionAt and keeps its messages
+	at, isAt := errors.AsType[files_service.ErrSuggestionAt](err)
+	tr := func(key string) string {
+		if isAt {
+			return ctx.Locale.TrString(key+"_at", location(at.Comment))
+		}
+		return ctx.Locale.TrString(key)
 	}
 	switch {
+	case errors.Is(err, files_service.ErrSuggestionNotApplicable) && isAt:
+		ctx.JSONError(tr("repo.diff.suggestion.not_applicable")) // #214 AC1: the handler let only visible comments through
 	case errors.Is(err, files_service.ErrSuggestionNotApplicable):
 		ctx.NotFound(err)
 	case errors.Is(err, files_service.ErrSuggestionPermission):
@@ -260,19 +282,19 @@ func applySuggestionError(ctx *context.Context, headBranch string, err error) {
 	case errors.Is(err, files_service.ErrSuggestionHeadMoved), git.IsErrPushOutOfDate(err):
 		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.head_moved")) // AC4
 	case errors.Is(err, files_service.ErrSuggestionOutdated):
-		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.outdated") + where) // AC3
+		ctx.JSONError(tr("repo.diff.suggestion.outdated")) // AC3
 	case errors.Is(err, files_service.ErrSuggestionAlreadyApplied):
-		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.already_applied") + where) // #157 AC2, #159 AC10
+		ctx.JSONError(tr("repo.diff.suggestion.already_applied")) // #157 AC2, #159 AC10
 	case errors.Is(err, files_service.ErrSuggestionNoChange):
-		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.no_change") + where) // AC10
+		ctx.JSONError(tr("repo.diff.suggestion.no_change")) // AC10
 	case errors.Is(err, files_service.ErrSuggestionBatchEmpty):
 		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_empty")) // #159 AC12
 	case errors.Is(err, files_service.ErrSuggestionBatchTooLarge):
 		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_too_large", files_service.MaxSuggestionBatch)) // #159 AC14
 	case errors.Is(err, files_service.ErrSuggestionBatchDuplicate):
 		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_duplicate")) // #159 AC13
-	case errors.Is(err, files_service.ErrSuggestionOverlap):
-		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_overlap")) // #159 AC2
+	case errors.As(err, &errOverlap): // #159 AC2, naming the pair in request order (#214 AC3)
+		ctx.JSONError(ctx.Locale.TrString("repo.diff.suggestion.batch_overlap_at", location(errOverlap.First), location(errOverlap.Second)))
 	case errors.As(err, &errProtected):
 		ctx.JSONError(ctx.Locale.TrString("repo.editor.cannot_commit_to_protected_branch", errProtected.Branch)) // AC6, the web editor's message
 	case files_service.IsErrUserCannotCommit(err), pull_service.IsErrFilePathProtected(err):
