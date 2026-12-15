@@ -1105,6 +1105,25 @@ func GetCommentByID(ctx context.Context, id int64) (*Comment, error) {
 	return c, nil
 }
 
+// GetCommentsByIDs loads the comments in one query and returns one per ID in the order given: a repeated ID
+// repeats its comment and a missing one is left out, so callers can tell both apart (#214)
+func GetCommentsByIDs(ctx context.Context, ids []int64) (CommentList, error) {
+	if len(ids) == 0 {
+		return CommentList{}, nil
+	}
+	byID := make(map[int64]*Comment, len(ids))
+	if err := db.GetEngine(ctx).In("id", ids).Find(&byID); err != nil {
+		return nil, err
+	}
+	comments := make(CommentList, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := byID[id]; ok {
+			comments = append(comments, c)
+		}
+	}
+	return comments, nil
+}
+
 func GetCommentWithRepoID(ctx context.Context, repoID, commentID int64) (*Comment, error) {
 	c, err := GetCommentByID(ctx, commentID)
 	if err != nil {

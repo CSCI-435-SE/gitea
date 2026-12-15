@@ -143,6 +143,7 @@ type suggestionEdit struct {
 	comment    *issues_model.Comment
 	original   string
 	suggestion string
+	pos        int // place in the request, so an overlap names the pair in request order (#214 AC3)
 }
 
 // suggestionEditFor checks that the comment holds a suggestion this doer may apply (#156 AC7)
@@ -180,20 +181,9 @@ func ApplySuggestions(ctx context.Context, doer *user_model.User, pr *issues_mod
 	if len(comments) > MaxSuggestionBatch {
 		return "", ErrSuggestionBatchTooLarge
 	}
-	seen := make(container.Set[int64], len(comments))
-	edits := make([]suggestionEdit, 0, len(comments))
-	for _, comment := range comments {
-		if !seen.Add(comment.ID) {
-			return "", ErrSuggestionBatchDuplicate
-		}
-		edit, err := suggestionEditFor(ctx, doer, pr, comment)
-		if errors.Is(err, ErrSuggestionNotApplicable) {
-			err = ErrSuggestionAt{Comment: comment, Err: err} // a batch names the comment (#203 AC6)
-		}
-		if err != nil {
-			return "", err
-		}
-		edits = append(edits, edit)
+	edits, err := suggestionEdits(ctx, doer, pr, comments)
+	if err != nil {
+		return "", err
 	}
 
 	headCommitID, err := CanApplySuggestions(ctx, doer, pr)
@@ -263,11 +253,6 @@ func ApplySuggestions(ctx context.Context, doer *user_model.User, pr *issues_mod
 		files = append(files, &ChangeRepoFile{Operation: "update", TreePath: path, FromTreePath: path, ContentReader: strings.NewReader(newContent)})
 	}
 
-	for _, edit := range edits {
-		if err := edit.comment.LoadPoster(ctx); err != nil {
-			return "", err
-		}
-	}
 	resp, err := ChangeRepoFiles(ctx, pr.HeadRepo, doer, &ChangeRepoFilesOptions{
 		LastCommitID: expectedHeadSHA,
 		OldBranch:    pr.HeadBranch,
@@ -291,6 +276,35 @@ func ApplySuggestions(ctx context.Context, doer *user_model.User, pr *issues_mod
 	return resp.Commit.SHA, nil
 }
 
+// suggestionEdits checks each comment of a batch, in request order. Reviews and posters are loaded for the whole
+// batch first, so the checks run no query per comment (#214 AC5).
+func suggestionEdits(ctx context.Context, doer *user_model.User, pr *issues_model.PullRequest, comments []*issues_model.Comment) ([]suggestionEdit, error) {
+	// skip reviews a handler already loaded to check visibility
+	if err := issues_model.CommentList(slices.DeleteFunc(slices.Clone(comments), func(c *issues_model.Comment) bool { return c.Review != nil })).LoadReviews(ctx); err != nil {
+		return nil, err
+	}
+	if err := issues_model.CommentList(comments).LoadPosters(ctx); err != nil {
+		return nil, err
+	}
+	seen := make(container.Set[int64], len(comments))
+	edits := make([]suggestionEdit, 0, len(comments))
+	for i, comment := range comments {
+		if !seen.Add(comment.ID) {
+			return nil, ErrSuggestionBatchDuplicate
+		}
+		edit, err := suggestionEditFor(ctx, doer, pr, comment)
+		if errors.Is(err, ErrSuggestionNotApplicable) {
+			err = ErrSuggestionAt{Comment: comment, Err: err} // a batch names the comment (#203 AC6)
+		}
+		if err != nil {
+			return nil, err
+		}
+		edit.pos = i
+		edits = append(edits, edit)
+	}
+	return edits, nil
+}
+
 // applySuggestionsToContent applies one file's suggestions bottom-up, so each edit leaves the line numbers of the
 // ones above it as they were (#159 AC9). Two suggestions that share a line are refused (#159 AC2).
 func applySuggestionsToContent(content string, edits []suggestionEdit) (string, error) {
@@ -298,7 +312,11 @@ func applySuggestionsToContent(content string, edits []suggestionEdit) (string, 
 	slices.SortFunc(edits, func(a, b suggestionEdit) int { return cmp.Compare(b.comment.Line, a.comment.Line) })
 	for i := 1; i < len(edits); i++ {
 		if edits[i].comment.Line >= edits[i-1].startLine() {
-			return "", ErrSuggestionsOverlap{First: edits[i].comment, Second: edits[i-1].comment}
+			first, second := edits[i], edits[i-1]
+			if first.pos > second.pos {
+				first, second = second, first
+			}
+			return "", ErrSuggestionsOverlap{First: first.comment, Second: second.comment}
 		}
 	}
 	for _, edit := range edits {
