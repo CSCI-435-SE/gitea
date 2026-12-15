@@ -214,3 +214,35 @@ func TestApplySuggestionError(t *testing.T) {
 		})
 	}
 }
+
+// Expanding lines on a pull request's Files tab gives revealed suggestions the same Apply data as a reload (#211).
+// Fixture pull request 2 is user2/repo1 #3, head branch2.
+func TestExcerptBlobSuggestionApply(t *testing.T) {
+	unittest.PrepareTestEnv(t)
+	const branch2Head = "985f0301dba5e7b34be866819cd15ad3d8f508ee" // tests/gitea-repositories-meta/user2/repo1.git
+	expand := func(t *testing.T, doerID int64, pullIndex string) *context.Context {
+		ctx, _ := contexttest.MockContext(t, "user2/repo1/blob_excerpt/"+branch2Head+"?last_left=0&last_right=0&left=7&right=7&path=README.md"+pullIndex)
+		contexttest.LoadUser(t, ctx, doerID)
+		contexttest.LoadRepo(t, ctx, 1)
+		contexttest.LoadGitRepo(t, ctx)
+		t.Cleanup(func() { ctx.Repo.GitRepo.Close() })
+		ctx.SetPathParam("sha", branch2Head)
+		ExcerptBlob(ctx)
+		require.Equal(t, http.StatusOK, ctx.Resp.WrittenStatus())
+		return ctx
+	}
+
+	t.Run("AC1 someone who can push gets the PR's head commit and apply link", func(t *testing.T) {
+		ctx := expand(t, 2, "&pull_issue_index=3")
+		assert.Equal(t, branch2Head, ctx.Data["SuggestionApplyHeadCommitID"])
+		assert.Equal(t, "/user2/repo1/pulls/3/files/reviews/comments", ctx.Data["SuggestionApplyLink"])
+	})
+
+	t.Run("AC2 someone who cannot push gets no head commit", func(t *testing.T) {
+		assert.NotContains(t, expand(t, 4, "&pull_issue_index=3").Data, "SuggestionApplyHeadCommitID")
+	})
+
+	t.Run("AC5 an Expand outside a pull request loads no suggestion data", func(t *testing.T) {
+		assert.NotContains(t, expand(t, 2, "").Data, "SuggestionCommitExists")
+	})
+}
