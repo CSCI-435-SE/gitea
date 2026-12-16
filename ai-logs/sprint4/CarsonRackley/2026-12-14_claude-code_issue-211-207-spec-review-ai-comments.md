@@ -12558,3 +12558,1247 @@ The report PR is open: https://github.com/CSCI-435-SE/gitea/pull/219. It's on th
 _**User (2026-12-16 02:46:07Z)**_
 
 update my AI log PR with the most recent sync
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 02:46:23Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Re-sync today's log and push it to the logs PR
+
+```bash
+cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" && gh pr view 218 -R CSCI-435-SE/gitea --json state,reviews,headRefOid --jq '"\(.state) head=\(.headRefOid[:10]) reviews=\([.reviews[]|"\(.author.login):\(.state)"]|join(","))"' && git status -s && git switch -q chore/sprint4-ai-logs-carson && git pull -q --ff-only && specstory sync claude --no-cloud-sync 2>&1 | tail -2 && cp .specstory/history/2026-12-14_18-36-28Z-tell-me-what-everyone.md ai-logs/sprint4/CarsonRackley/2026-12-14_claude-code_issue-211-207-spec-review-ai-comments.md && git add ai-logs/sprint4/CarsonRackley && git commit -q -F - <<'EOF' && git log -1 --stat --format='%h %ae %s' && git push 2>&1 | tail -1
+chore(ai-log): sync Carson's Dec 14 session log again (#195)
+
+Picks up the rest of the session: the #207 re-review draft and the
+Sprint 4 final report.
+
+Assisted-by: Claude Code:claude-opus-5-5
+EOF
+```
+
+```text
+OPEN head=7716f0e85f reviews=
+  ✨ 0 new sessions created
+
+e4cec07f8f cdrackley@wm.edu chore(ai-log): sync Carson's Dec 14 session log again (#195)
+
+ ...e-code_issue-211-207-spec-review-ai-comments.md | 2625 +++++++++++++++++++-
+ 1 file changed, 2624 insertions(+), 1 deletion(-)
+   7716f0e85f..e4cec07f8f  chore/sprint4-ai-logs-carson -> chore/sprint4-ai-logs-carson
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 02:46:25Z)**_
+
+PR #218 now has today's latest log. It covers this session up to your request to open the report PR: the #207 re-review draft, the report draft and edits, and the report PR. It was pushed as commit e4cec07f8f, under your wm.edu email. Nobody had reviewed #218 yet, so no approval needs redoing.
+
+The log stops at that request, so this sync and anything after it aren't in it. If you want those in too, I can sync once more, but it has to be before someone approves #218.
+
+---
+
+_**User (2026-12-16 03:03:22Z)**_
+
+perform a code review for arjun's new PR
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:03:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; date; gh pr list -R $R --state open --json number,title,author,headRefName,createdAt --jq '.[]|"#\(.number) \(.author.login) \(.headRefName) \(.createdAt) \(.title)"'`
+
+```text
+Tue Dec 15 22:03:25 EST 2026
+#220 arjunsb26 fix/issue-207-fixtures-hook-race 2026-12-16T03:02:29Z fix(unittest): add the fixtures hook before the engine is shared (#207)
+#219 CarsonRackley docs/sprint4-report 2026-12-16T02:45:25Z docs(sprint4): add the final report
+#218 CarsonRackley chore/sprint4-ai-logs-carson 2026-12-15T23:37:41Z chore(ai-log): add Carson's Sprint 4 session logs
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:03:39Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; gh pr view 220 -R $R --json body,headRefOid,commits,files,milestone,closingIssuesReferences,statusCheckRollup --jq '"head=\(.headRefOid) ms=\(.milestone.title) closes=\([.closingIssuesReferences[].number]) commits=\(.commits|length)\nfiles: \([.files[]|"\(.path) +\(.additions)-\(.deletions)"]|join(", "))\nCI: \([.statusCheckRollup[]|"\(.name)=\(.conclusion // .status)"]|join(" "))\n\n\(.body)"'`
+
+```text
+head=ade17ccade449a68bb909f79c2eb855f4f335b9a ms=Sprint 4 closes=[207] commits=1
+files: models/db/engine_init.go +25-0, models/db/engine_init_test.go +50-0, models/db/export_test.go +11-0, models/migrations/migrationtest/tests.go +1-0, models/unittest/fixtures.go +31-10, models/unittest/fixtures_hook_test.go +49-0, models/unittest/testdb.go +1-0, tests/integration/integration_test.go +1-0
+CI: files-changed / detect=SUCCESS files-changed / detect=SUCCESS files-changed / detect=SUCCESS files-changed / detect=SUCCESS lint-backend= test-e2e= container-amd64=SKIPPED test-frontend-coverage=SUCCESS lint-on-demand= test-pgsql-shard-1= container-arm64=SKIPPED checks-backend= test-pgsql-shard-2= container-riscv64=SKIPPED test-sqlite= frontend=SKIPPED backend= test-unit= test-unit-gogit= test-mysql= test-mssql= CodeRabbit=SKIPPED Gitar=SUCCESS
+
+Closes #207
+
+## What changed
+
+- **`models/db/engine_init.go`:** new `RegisterTestEngineHook`. `InitEngine` adds every registered hook to the new engine before `SetDefaultEngine` shares it. Registering the same hook again does nothing, so each engine gets one copy.
+- **`models/unittest/fixtures.go`:** `fixturesLoader` is now an `atomic.Pointer`. The fixtures hook does nothing while it's nil, and `InitFixtures` no longer calls `AddHook`. New `RegisterFixturesHook` registers one shared hook value.
+- **Callers:** integration `TestMain` registers the hook before `tests.InitIntegrationTest()`, and `migrationtest.PrepareTestEnv` before `db.InitEngine`. `CreateTestEngine` (the unit-test path) adds the hook itself, before it shares its engine.
+- **Tests:** `TestInitEngineAddsRegisteredTestHooks` (`models/db/engine_init_test.go`), and `TestFixturesHookWithoutLoader` and `TestFixturesHookWithLoader` (`models/unittest/fixtures_hook_test.go`). `models/db/export_test.go` lets the test reset the registered hooks.
+
+## Why
+
+Integration `TestMain` added the fixtures hook after `InitWebInstalled` had already started the run-at-start cron tasks, which query through the same engine. So `-race` sometimes reported a race between `(*Hooks).AddHook` and `(*Hooks).AfterProcess` and failed the package, in any integration test. It happened in 1 of 20 runs in my "before" runs and 4 of 20 in Carson's. The hook now goes on the engine before anything can query it. Carson's spec review found that adding it that early crashed, because migrations write before `fixturesLoader` exists, so the hook now skips while there's no loader. That loses nothing, because a new loader's first `Load()` resets every table. Covers AC1–AC4.
+
+## Test Evidence
+
+| Acceptance criterion | Test(s) | Level | Source of expected value |
+|---|---|---|---|
+| AC1: a registered hook is on the engine when `InitEngine` returns, once per engine | `TestInitEngineAddsRegisteredTestHooks`: registers a counting hook twice, creates two engines with `InitEngine`, runs one query on each right after it returns, and expects the hook to run exactly once per query | unit | AC1, plus Carson's re-review note (register twice, two engines, once per query) |
+| AC1: with no loader yet, the hook does nothing instead of panicking | `TestFixturesHookWithoutLoader`: an `INSERT` and an SQL statement the hook can't parse, both with no loader, expect no panic and no error. `TestFixturesHookWithLoader`: with a loader set, an `UPDATE user` still marks `user` changed | unit | AC1; issue Design Decision (the hook marks the tables a write changes) |
+| AC2: the integration suite, the `models/issues` unit tests and the migration tests still get the hook and load fixtures | `go test -race ./models/db/ ./models/unittest/ ./models/issues/`: ok. `go test ./models/migrations/v1_20/ v1_22/ v1_23/` (packages whose tests load fixtures): ok. Integration suite: `test-sqlite`, `test-mysql`, `test-mssql`, `test-pgsql-shard-1/2` on this PR | unit, integration | AC2 |
+| AC3: 20 runs of `TestVersion` under `-race` show no race on `Hooks` or `fixturesLoader` and no startup panic | `GITEA_TEST_DATABASE=sqlite GOTEST_FLAGS='-race -count=1' make 'test-integration#TestVersion'`, 20 valid runs on macOS arm64, Go 1.26.4: **20 of 20 passed, 0 race reports, 0 panics.** One more run didn't build because the disk filled up, so I replaced it with a 21st run. Before the fix: 1 of 20 runs hit the `Hooks` race on this machine. | integration | AC3; before-fix baseline in the [issue comment](https://github.com/CSCI-435-SE/gitea/issues/207#issuecomment-7688068051) |
+| AC4: `test-pgsql-shard-1` and `test-pgsql-shard-2` report no race on `Hooks` or `fixturesLoader` | CI on this PR; run links go in this row when the shards finish | integration (CI) | AC4 |
+
+**Checking that the tests can fail:** I broke the fix three ways, one at a time, and reran the new tests:
+1. With `InitEngine` adding no hooks, `TestInitEngineAddsRegisteredTestHooks` fails on both engines.
+2. With a register that adds duplicates, it fails on both engines.
+3. Without the nil check in the hook, `TestFixturesHookWithoutLoader` fails with a panic.
+
+Each test passes again with the fix restored.
+
+**Not tested automatically, and why:** AC3 is a repeated-run check of a timing race, so it's run by hand. 20 clean runs support the fix but can't prove it alone (the race hit 1 in 20 before); AC1's unit tests are the deterministic proof.
+
+**AI-written tests:** Claude Code (claude-opus-5-5) wrote all three tests. Their expected values come from AC1 and Carson's re-review note: one hook call per query per engine, no panic without a loader, and the changed table marked with one. I checked each test fails with the matching part of the fix broken (above).
+
+## CI / manual verification
+
+Locally (macOS arm64, Go 1.26.4, SQLite): the unit tests above with `-race`, three migration test packages, `go vet` on the changed packages, `gofmt` and `git diff --check` all clean. CI runs the full integration suite on all four databases; the Postgres shards use `-race`.
+
+## Design
+
+As in #207's Design Decision, revised after Carson's spec review: register the hook for every engine `InitEngine` creates, and keep `fixturesLoader` in an `atomic.Pointer` that the hook skips while nil.
+
+## Tech Debt
+
+**Introduced:** `models/db` has a test-only registration point (`RegisterTestEngineHook`) in production code, because the engine is created inside `InitWebInstalled` and there's no other way to reach it before it's shared. Production code never calls it.
+
+**Encountered:**
+- `db.SetDefaultEngine` and `xormEngine` are still plain globals, as the existing comment on `UnsetDefaultEngine` says ("Global database engine related functions are all racy"). This PR fixes only the hook list and the loader.
+- In the migration tests, between `db.InitEngine` and `InitFixtures` the hook still sees the previous test's loader, not nil. That's harmless, because `InitFixtures` replaces it before the test loads fixtures (Carson's re-review note).
+
+## AI assistance
+
+Claude Code (claude-opus-5-5) reproduced the race and recorded the before runs, drafted the revised design after Carson's review, wrote the change and the three tests, ran the checks above, and drafted this description. I chose the design with Carson's input, reviewed the diff and approved the commit. AI log: see the AI Assistance comment on #207.
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:03:52Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Write the test script for PR #220
+
+```bash
+S=/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; cat > $S/run220.sh <<'EOF'
+export PATH="$HOME/.local/go/bin:$HOME/.local/node/bin:$HOME/go/bin:$PATH" GITEA_TEST_DATABASE=sqlite
+S="$1"; W=$HOME/gitea-review-220; rm -rf $W
+git clone -q --shared --no-checkout ~/gitea $W && cd $W || exit 1
+git fetch -q https://github.com/CSCI-435-SE/gitea.git refs/pull/220/head && git checkout -q --detach FETCH_HEAD && git log -1 --oneline
+mkdir -p public/assets; cp -r ~/gitea/public/assets/. public/assets/
+CGO_ENABLED=0 go build -o gitea . && echo built
+echo "== unit -race"; CGO_ENABLED=1 go test -race -count=1 ./models/db/ ./models/unittest/ ./models/issues/ 2>&1 | tail -4
+echo "== new tests verbose"; CGO_ENABLED=0 go test -count=1 -v -run 'TestInitEngineAddsRegisteredTestHooks|TestFixturesHookWith' ./models/db/ ./models/unittest/ 2>&1 | grep -E '^(--- |ok|FAIL)'
+echo "== migrations"; CGO_ENABLED=0 go test -count=1 ./models/migrations/... 2>&1 | grep -v 'no test files' | tail -12
+echo "== integration fixtures"; CGO_ENABLED=0 go test -count=1 -v -run '^(TestVersion|TestRepoCalendar|TestListPullCommits|TestPullReviewApplySuggestion|TestAPIPullReviewApplySuggestion|TestAPIListIssues)$' gitea.dev/tests/integration > $S/r220-int.log 2>&1; echo "exit $? pass=$(grep -c '^--- PASS' $S/r220-int.log) fail=$(grep -c '^--- FAIL' $S/r220-int.log)"
+clean=0; race=0; other=0
+for i in $(seq 20); do CGO_ENABLED=1 go test -race -count=1 -run '^TestVersion$' gitea.dev/tests/integration > $S/r220-one.log 2>&1; rc=$?
+ if grep -q "DATA RACE" $S/r220-one.log; then race=$((race+1)); cp $S/r220-one.log $S/r220-race.log; elif [ $rc = 0 ]; then clean=$((clean+1)); else other=$((other+1)); cp $S/r220-one.log $S/r220-other.log; fi; done
+echo "race runs=20 clean=$clean race=$race other=$other"
+cd ~; rm -rf $W; [ -e $W ] || echo "temporary copy deleted"
+EOF
+echo ok
+```
+
+```text
+ok
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:04:05Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Run PR #220's tests in a temporary WSL copy
+
+`export MSYS_NO_PATHCONV=1; M=/mnt/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; wsl.exe -d Debian --exec bash $M/run220.sh $M`
+
+```text
+Command running in background with ID: b2f3tff7h. Output is being written to: C:\Users\carso\AppData\Local\Temp\claude\7ba6e69ad1da6bbf\b06a9f9a-cc5a-4271-b886-cd099d5990b0\tasks\b2f3tff7h.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:04:07Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`gh pr diff 220 -R CSCI-435-SE/gitea`
+
+```text
+diff --git a/models/db/engine_init.go b/models/db/engine_init.go
+index a7ae3488da..45ae9e1c65 100644
+--- a/models/db/engine_init.go
++++ b/models/db/engine_init.go
+@@ -6,14 +6,22 @@ package db
+ import (
+ 	"context"
+ 	"fmt"
++	"slices"
++	"sync"
+ 
+ 	"gitea.dev/modules/log"
+ 	"gitea.dev/modules/setting"
+ 
+ 	"xorm.io/xorm"
++	"xorm.io/xorm/contexts"
+ 	"xorm.io/xorm/names"
+ )
+ 
++var testEngineHooks struct {
++	mu    sync.Mutex
++	hooks []contexts.Hook
++}
++
+ func init() {
+ 	gonicNames := []string{"SSL", "UID"}
+ 	for _, name := range gonicNames {
+@@ -66,10 +74,27 @@ func InitEngine(ctx context.Context) error {
+ 		})
+ 	}
+ 
++	testEngineHooks.mu.Lock()
++	for _, hook := range testEngineHooks.hooks {
++		xe.AddHook(hook)
++	}
++	testEngineHooks.mu.Unlock()
++
+ 	SetDefaultEngine(ctx, xe)
+ 	return nil
+ }
+ 
++// RegisterTestEngineHook makes InitEngine add the hook to every engine it creates, before the engine is shared.
++// Tests only: adding a hook to a shared engine races with the goroutines that query it at startup (#207).
++// Registering the same hook again does nothing.
++func RegisterTestEngineHook(hook contexts.Hook) {
++	testEngineHooks.mu.Lock()
++	defer testEngineHooks.mu.Unlock()
++	if !slices.Contains(testEngineHooks.hooks, hook) {
++		testEngineHooks.hooks = append(testEngineHooks.hooks, hook)
++	}
++}
++
+ // SetDefaultEngine sets the default engine for db
+ func SetDefaultEngine(ctx context.Context, eng *xorm.Engine) {
+ 	xormEngine = eng
+diff --git a/models/db/engine_init_test.go b/models/db/engine_init_test.go
+new file mode 100644
+index 0000000000..a1d3c42df6
+--- /dev/null
++++ b/models/db/engine_init_test.go
+@@ -0,0 +1,50 @@
++// Copyright 2026 The Gitea Authors. All rights reserved.
++// SPDX-License-Identifier: MIT
++
++package db_test
++
++import (
++	"context"
++	"path/filepath"
++	"sync/atomic"
++	"testing"
++
++	"gitea.dev/models/db"
++	"gitea.dev/modules/setting"
++	"gitea.dev/modules/test"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"xorm.io/xorm/contexts"
++)
++
++type countingHook struct{ calls atomic.Int64 }
++
++func (h *countingHook) BeforeProcess(c *contexts.ContextHook) (context.Context, error) {
++	h.calls.Add(1)
++	return c.Ctx, nil
++}
++
++func (h *countingHook) AfterProcess(*contexts.ContextHook) error { return nil }
++
++// #207 AC1: a registered hook is on the engine when InitEngine returns, once per engine however often it was registered
++func TestInitEngineAddsRegisteredTestHooks(t *testing.T) {
++	defer db.SetDefaultEngine(context.Background(), db.GetXORMEngineForTesting())
++	defer db.ResetTestEngineHooks()
++	defer test.MockVariableValue(&setting.Database.Type, setting.DatabaseTypeSQLite3)()
++	defer test.MockVariableValue(&setting.Database.Path, filepath.Join(t.TempDir(), "hooks.db"))()
++
++	hook := &countingHook{}
++	db.RegisterTestEngineHook(hook)
++	db.RegisterTestEngineHook(hook) // migration tests register before every engine they create
++
++	for i := range 2 { // a second engine also gets the hook, still only once
++		require.NoError(t, db.InitEngine(t.Context()))
++		x := db.GetXORMEngineForTesting()
++		before := hook.calls.Load()
++		_, err := x.Exec("SELECT 1")
++		require.NoError(t, err)
++		assert.EqualValues(t, 1, hook.calls.Load()-before, "engine %d: the hook should run once for one query", i+1)
++		require.NoError(t, x.Close())
++	}
++}
+diff --git a/models/db/export_test.go b/models/db/export_test.go
+new file mode 100644
+index 0000000000..87dc407fd6
+--- /dev/null
++++ b/models/db/export_test.go
+@@ -0,0 +1,11 @@
++// Copyright 2026 The Gitea Authors. All rights reserved.
++// SPDX-License-Identifier: MIT
++
++package db
++
++// ResetTestEngineHooks lets a test undo RegisterTestEngineHook
++func ResetTestEngineHooks() {
++	testEngineHooks.mu.Lock()
++	defer testEngineHooks.mu.Unlock()
++	testEngineHooks.hooks = nil
++}
+diff --git a/models/migrations/migrationtest/tests.go b/models/migrations/migrationtest/tests.go
+index bafdea24cf..c0bf24151d 100644
+--- a/models/migrations/migrationtest/tests.go
++++ b/models/migrations/migrationtest/tests.go
+@@ -44,6 +44,7 @@ func PrepareTestEnv(t *testing.T, skip int, syncModels ...any) (db.EngineMigrati
+ 		}
+ 	}
+ 
++	unittest.RegisterFixturesHook()
+ 	err = db.InitEngine(t.Context())
+ 	if !assert.NoError(t, err) {
+ 		return nil, deferFn
+diff --git a/models/unittest/fixtures.go b/models/unittest/fixtures.go
+index 19882de96e..e4d625f9e0 100644
+--- a/models/unittest/fixtures.go
++++ b/models/unittest/fixtures.go
+@@ -7,6 +7,7 @@ import (
+ 	"context"
+ 	"fmt"
+ 	"strings"
++	"sync/atomic"
+ 	"unicode"
+ 
+ 	"gitea.dev/models/db"
+@@ -24,7 +25,8 @@ type FixturesLoader interface {
+ 	MarkTableChanged(tableName string)
+ }
+ 
+-var fixturesLoader FixturesLoader
++// atomic: the fixtures hook reads it from the server's background goroutines (#207)
++var fixturesLoader atomic.Pointer[FixturesLoader]
+ 
+ // GetXORMEngine gets the XORM engine
+ func GetXORMEngine() (x *xorm.Engine) {
+@@ -64,6 +66,15 @@ func loadFixtureResetSeqPgsql(e *xorm.Engine) error {
+ 
+ type fixturesHookStruct struct{}
+ 
++// one shared value, so registering it again is a no-op
++var fixturesHook = &fixturesHookStruct{}
++
++// RegisterFixturesHook makes db.InitEngine add the fixtures hook to each engine it creates, before any goroutine can query it (#207).
++// Call it before the engine is created; an engine built by CreateTestEngine gets the hook there instead.
++func RegisterFixturesHook() {
++	db.RegisterTestEngineHook(fixturesHook)
++}
++
+ func cutSpaceForSQL(s string) (string, string, bool) {
+ 	s = strings.TrimSpace(s)
+ 	pos := strings.IndexFunc(s, unicode.IsSpace)
+@@ -85,6 +96,12 @@ func (f fixturesHookStruct) BeforeProcess(c *contexts.ContextHook) (context.Cont
+ 	if c.Ctx.Value(db.ContextKeyTestFixtures) != nil {
+ 		return c.Ctx, nil
+ 	}
++	// migrations write before InitFixtures builds the loader; its first Load resets every table anyway
++	loaderPtr := fixturesLoader.Load()
++	if loaderPtr == nil {
++		return c.Ctx, nil
++	}
++	loader := *loaderPtr
+ 	ctx, sql := c.Ctx, c.SQL
+ 	cmdPart, cmdRemaining, ok := cutSpaceForSQL(sql)
+ 	if !ok {
+@@ -113,28 +130,28 @@ func (f fixturesHookStruct) BeforeProcess(c *contexts.ContextHook) (context.Cont
+ 		if util.AsciiEqualFold(cmdPart, "INTO") {
+ 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		}
+-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
++		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+ 	case util.AsciiEqualFold(cmdPart, "MERGE"):
+ 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		if util.AsciiEqualFold(cmdPart, "INTO") {
+ 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		}
+-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
++		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+ 	case util.AsciiEqualFold(cmdPart, "UPDATE"):
+ 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
++		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+ 	case util.AsciiEqualFold(cmdPart, "DELETE"):
+ 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		if util.AsciiEqualFold(cmdPart, "FROM") {
+ 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		}
+-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
++		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+ 	case util.AsciiEqualFold(cmdPart, "TRUNCATE"):
+ 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		if util.AsciiEqualFold(cmdPart, "TABLE") {
+ 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+ 		}
+-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
++		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+ 	default:
+ 		// should either parse the table name if it changes data, or ignore it
+ 		panic("unrecognized sql: " + sql)
+@@ -150,19 +167,23 @@ func (f fixturesHookStruct) AfterProcess(c *contexts.ContextHook) error {
+ // InitFixtures initialize test fixtures for a test database
+ func InitFixtures(opts FixturesOptions) (err error) {
+ 	xormEngine := GetXORMEngine()
+-	fixturesLoader, err = NewFixturesLoader(xormEngine, opts)
+-	// fixturesLoader = NewFixturesLoaderVendor(xormEngine, opts)
++	loader, err := NewFixturesLoader(xormEngine, opts)
++	// loader, err := NewFixturesLoaderVendor(xormEngine, opts)
++	if err != nil {
++		fixturesLoader.Store(nil)
++	} else {
++		fixturesLoader.Store(&loader)
++	}
+ 
+ 	// register the dummy hash algorithm function used in the test fixtures
+ 	_ = hash.Register("dummy", hash.NewDummyHasher)
+ 	setting.PasswordHashAlgo, _ = hash.SetDefaultPasswordHashAlgorithm("dummy")
+-	xormEngine.AddHook(&fixturesHookStruct{})
+ 	return err
+ }
+ 
+ // LoadFixtures load fixtures for a test database
+ func LoadFixtures() error {
+-	if err := fixturesLoader.Load(); err != nil {
++	if err := (*fixturesLoader.Load()).Load(); err != nil {
+ 		return err
+ 	}
+ 	// Now if we're running postgres we need to tell it to update the sequences
+diff --git a/models/unittest/fixtures_hook_test.go b/models/unittest/fixtures_hook_test.go
+new file mode 100644
+index 0000000000..c3138d208f
+--- /dev/null
++++ b/models/unittest/fixtures_hook_test.go
+@@ -0,0 +1,49 @@
++// Copyright 2026 The Gitea Authors. All rights reserved.
++// SPDX-License-Identifier: MIT
++
++package unittest
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"xorm.io/xorm/contexts"
++)
++
++type recordingLoader struct{ changed []string }
++
++func (l *recordingLoader) Load() error { return nil }
++
++func (l *recordingLoader) MarkTableChanged(tableName string) {
++	l.changed = append(l.changed, tableName)
++}
++
++// #207 AC1: migrations write before InitFixtures builds a loader, so the hook must let those writes through
++func TestFixturesHookWithoutLoader(t *testing.T) {
++	saved := fixturesLoader.Load()
++	defer fixturesLoader.Store(saved)
++	fixturesLoader.Store(nil)
++
++	for _, sql := range []string{
++		"INSERT INTO `version` (id, version) VALUES (1, 330)",
++		"EXEC sp_some_migration_helper", // would panic as unrecognized SQL if the hook parsed it
++	} {
++		assert.NotPanics(t, func() {
++			_, err := fixturesHook.BeforeProcess(contexts.NewContextHook(t.Context(), sql, nil))
++			assert.NoError(t, err)
++		}, sql)
++	}
++}
++
++// once InitFixtures has set the loader, the hook still marks the tables a write changes
++func TestFixturesHookWithLoader(t *testing.T) {
++	saved := fixturesLoader.Load()
++	defer fixturesLoader.Store(saved)
++	rec := &recordingLoader{}
++	var loader FixturesLoader = rec
++	fixturesLoader.Store(&loader)
++
++	_, err := fixturesHook.BeforeProcess(contexts.NewContextHook(t.Context(), "UPDATE `user` SET name = ? WHERE id = ?", nil))
++	assert.NoError(t, err)
++	assert.Equal(t, []string{"user"}, rec.changed)
++}
+diff --git a/models/unittest/testdb.go b/models/unittest/testdb.go
+index 740df0e2ab..410bcbadcd 100644
+--- a/models/unittest/testdb.go
++++ b/models/unittest/testdb.go
+@@ -216,6 +216,7 @@ func CreateTestEngine(testSQLiteFile string, opts FixturesOptions) error {
+ 		return err
+ 	}
+ 	x.SetMapper(names.GonicMapper{})
++	x.AddHook(fixturesHook) // not shared yet, and unit tests start no background goroutines
+ 	db.SetDefaultEngine(context.Background(), x)
+ 
+ 	if err = db.SyncAllTables(); err != nil {
+diff --git a/tests/integration/integration_test.go b/tests/integration/integration_test.go
+index 6f0928a12e..bfd6578a90 100644
+--- a/tests/integration/integration_test.go
++++ b/tests/integration/integration_test.go
+@@ -47,6 +47,7 @@ func testMain(m *testing.M) int {
+ 	graceful.InitManager(managerCtx)
+ 	defer cancel()
+ 
++	unittest.RegisterFixturesHook() // before InitIntegrationTest creates the engine and starts the cron tasks
+ 	err := tests.InitIntegrationTest()
+ 	if err != nil {
+ 		return testlogger.MainErrorf("InitTest error: %v", err)
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:04:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea"; git show origin/main:models/unittest/fixtures.go | sed -n 84,115p; git show origin/main:models/unittest/testdb.go | sed -n 100,130p; git grep -n 'CreateTestEngine\|ResetTestDatabase()' origin/main -- '*.go' | head`
+
+```text
+func (f fixturesHookStruct) BeforeProcess(c *contexts.ContextHook) (context.Context, error) {
+	if c.Ctx.Value(db.ContextKeyTestFixtures) != nil {
+		return c.Ctx, nil
+	}
+	ctx, sql := c.Ctx, c.SQL
+	cmdPart, cmdRemaining, ok := cutSpaceForSQL(sql)
+	if !ok {
+		return ctx, nil
+	}
+
+	// ignore the SQLs which don't change data
+	if util.AsciiEqualFold(cmdPart, "SELECT") ||
+		util.AsciiEqualFold(cmdPart, "SHOW") ||
+		util.AsciiEqualFold(cmdPart, "PRAGMA") ||
+		util.AsciiEqualFold(cmdPart, "ALTER") ||
+		util.AsciiEqualFold(cmdPart, "CREATE") ||
+		util.AsciiEqualFold(cmdPart, "DROP") ||
+		util.AsciiEqualFold(cmdPart, "IF") ||
+		util.AsciiEqualFold(cmdPart, "SET") ||
+		util.AsciiEqualFold(cmdPart, "sp_rename") ||
+		util.AsciiEqualFold(cmdPart, "BEGIN") ||
+		util.AsciiEqualFold(cmdPart, "ROLLBACK") ||
+		util.AsciiEqualFold(cmdPart, "COMMIT") {
+		return ctx, nil
+	}
+
+	switch {
+	case util.AsciiEqualFold(cmdPart, "INSERT"):
+		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+		if util.AsciiEqualFold(cmdPart, "INTO") {
+			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
+		}
+		if err := testOpts.TearDown(); err != nil {
+			return testlogger.MainErrorf("tear down failed: %v", err)
+		}
+	}
+	return exitStatus
+}
+
+func ResetTestDatabase() (cleanup func(), err error) {
+	defer func() {
+		if cleanup == nil {
+			cleanup = func() {}
+		}
+	}()
+
+	connOpts := db.GlobalConnOptions()
+	driverDefault, connStrDefault, err := db.ConnStrDefaultDatabase(connOpts)
+	if err != nil {
+		return nil, err
+	}
+	driverDatabase, connStrDatabase, err := db.ConnStr(connOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	if connOpts.Type.IsSQLite3() {
+		if !strings.HasSuffix(connOpts.SQLitePath, "-test.db") {
+			return nil, errors.New(`testing database file for sqlite3 must end in "-test.db"`)
+		}
+		_ = os.Remove(connOpts.SQLitePath)
+		err = os.MkdirAll(filepath.Dir(connOpts.SQLitePath), os.ModePerm)
+		if err != nil {
+origin/main:models/migrations/migrationtest/tests.go:34:	cleanup, err := unittest.ResetTestDatabase()
+origin/main:models/unittest/fixtures_test.go:73:	require.NoError(t, unittest.CreateTestEngine(filepath.Join(t.TempDir(), "sqlite-test.db"), opts))
+origin/main:models/unittest/fixtures_test.go:98:	require.NoError(b, unittest.CreateTestEngine(filepath.Join(b.TempDir(), "sqlite-test.db"), opts))
+origin/main:models/unittest/testdb.go:59:	if err := CreateTestEngine(filepath.Join(tempWorkPath, "sqlite-test.db"), fixturesOpts); err != nil {
+origin/main:models/unittest/testdb.go:107:func ResetTestDatabase() (cleanup func(), err error) {
+origin/main:models/unittest/testdb.go:208:// CreateTestEngine creates a test database and loads the fixture data from fixturesDir
+origin/main:models/unittest/testdb.go:209:func CreateTestEngine(testSQLiteFile string, opts FixturesOptions) error {
+origin/main:tests/integration/migration-test/migration_test.go:103:	cleanup, err := unittest.ResetTestDatabase()
+origin/main:tests/test_utils.go:41:	cleanupDb, err := unittest.ResetTestDatabase()
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:04:42Z)**_
+
+I've read all of Arjun's PR #220 against #207's ACs and his revised design, and found no problems in the code so far:
+
+- **The design matches the revised spec.** `InitEngine` adds the registered hooks before it shares the engine, and registering a second time does nothing. The loader is an `atomic.Pointer` that the hook skips while it's nil. The integration tests and migration tests each register the hook before their engine is created, and the unit-test path adds it itself.
+- **No new crash.** The hook now runs during table creation, which it didn't before. It already ignores `CREATE`, `ALTER`, `DROP` and `PRAGMA`, so that can't trigger its "unrecognized sql" panic.
+- **The PR description is complete:** `Closes #207`, `Sprint 4` milestone, Test Evidence, Tech Debt, and an AI section with no log link. His three new tests match AC1, and he checked that each one fails when the matching part of the fix is removed.
+
+**Running now:** I'm testing his branch in a temporary copy in WSL:
+- the new tests, plus the `models/db`, `models/unittest` and `models/issues` unit tests with the race detector
+- all the migration tests
+- 6 integration tests that load fixtures
+- 20 race-detector runs of `TestVersion`
+
+That will take a while, about as long as my earlier #207 test runs. Separately, the full CI suite is still running on his PR, including the two Postgres shards that AC4 needs.
+
+**One thing for you:** his PR cites "Carson's re-review note" twice, but your #207 re-review was never posted. Reviewers can't find it, and the spec has no posted re-review. You decided not to post my draft earlier. If you want a re-review on the issue, the draft is still at `C:\Users\carso\AppData\Local\Temp\claude\s\405177712875\scratchpad\rereview207.md`.
+
+I'll draft the code review with the rubric when the tests finish, then show it to you before posting anything.
+
+---
+
+_**User (2026-12-16 03:10:26Z)**_
+
+eta
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:10:29Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`cat "C:/Users/carso/AppData/Local/Temp/claude/7ba6e69ad1da6bbf/b06a9f9a-cc5a-4271-b886-cd099d5990b0/tasks/b2f3tff7h.output"; date; gh pr view 220 -R CSCI-435-SE/gitea --json statusCheckRollup --jq '[.statusCheckRollup[]|select(.name|test("test-|lint|checks"))|"\(.name)=\(.conclusion // .status)"]|join(" ")'`
+
+```text
+ade17ccade fix(unittest): add the fixtures hook before the engine is shared (#207)
+built
+== unit -race
+ok  	gitea.dev/models/db	9.629s
+ok  	gitea.dev/models/unittest	3.800s
+ok  	gitea.dev/models/issues	25.724s
+== new tests verbose
+--- PASS: TestInitEngineAddsRegisteredTestHooks (0.00s)
+ok  	gitea.dev/models/db	2.698s
+--- PASS: TestFixturesHookWithoutLoader (0.00s)
+--- PASS: TestFixturesHookWithLoader (0.00s)
+ok  	gitea.dev/models/unittest	0.009s
+== migrations
+FAIL
+FAIL	gitea.dev/models/migrations/v1_19	0.295s
+Unable to InitFull: failed to add git global config safe.directory, err: exit status 255 - error: could not lock config file /home/carsonrackley/gitea-review-220/tests/integration/gitea-integration-sqlite/data/home/.gitconfig: File exists
+FAIL	gitea.dev/models/migrations/v1_20	0.075s
+ok  	gitea.dev/models/migrations/v1_21	0.144s [no tests to run]
+ok  	gitea.dev/models/migrations/v1_22	0.888s
+ok  	gitea.dev/models/migrations/v1_23	0.645s
+Unable to InitFull: failed to set git global config fetch.writeCommitGraph, err: exit status 255 - error: could not lock config file /home/carsonrackley/gitea-review-220/tests/integration/gitea-integration-sqlite/data/home/.gitconfig: File exists
+FAIL	gitea.dev/models/migrations/v1_25	0.063s
+ok  	gitea.dev/models/migrations/v1_26	0.829s
+ok  	gitea.dev/models/migrations/v1_27	1.095s
+FAIL
+== integration fixtures
+exit 0 pass=5 fail=0
+Tue Dec 15 22:10:28 EST 2026
+lint-backend= test-e2e= test-frontend-coverage=SUCCESS test-pgsql-shard-1= lint-on-demand=SUCCESS test-pgsql-shard-2= checks-backend=SUCCESS test-sqlite= test-unit= test-unit-gogit= test-mysql= test-mssql=
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:10:41Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Rerun migration tests one package at a time
+
+```bash
+S=/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; cat > $S/run220mig.sh <<'EOF'
+export PATH="$HOME/.local/go/bin:$HOME/.local/node/bin:$HOME/go/bin:$PATH" GITEA_TEST_DATABASE=sqlite CGO_ENABLED=0
+W=$HOME/gitea-review-220b; rm -rf $W
+git clone -q --shared --no-checkout ~/gitea $W && cd $W || exit 1
+git fetch -q https://github.com/CSCI-435-SE/gitea.git refs/pull/220/head && git checkout -q --detach FETCH_HEAD
+echo "== PR: all migration packages, one at a time"; go test -p 1 -count=1 ./models/migrations/... 2>&1 | grep -v 'no test files' | tail -12
+git checkout -q --detach origin/main 2>/dev/null || git checkout -q --detach $(git rev-parse FETCH_HEAD~1)
+echo "== main ($(git log -1 --format=%h)): v1_19 v1_20 v1_25"; go test -p 1 -count=1 ./models/migrations/v1_19/ ./models/migrations/v1_20/ ./models/migrations/v1_25/ 2>&1 | tail -4
+cd ~; rm -rf $W; [ -e $W ] || echo "second copy deleted"
+EOF
+export MSYS_NO_PATHCONV=1; M=/mnt/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; wsl.exe -d Debian --exec bash $M/run220mig.sh
+```
+
+```text
+Command running in background with ID: bl2v5pt7g. Output is being written to: C:\Users\carso\AppData\Local\Temp\claude\7ba6e69ad1da6bbf\b06a9f9a-cc5a-4271-b886-cd099d5990b0\tasks\bl2v5pt7g.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:10:46Z)**_
+
+About 10–15 minutes, so the review draft should be ready around 10:25 PM.
+
+**Passing so far:**
+- The new tests, and the `models/db`, `models/unittest` and `models/issues` unit tests under the race detector.
+- The 6 integration tests that load fixtures.
+- On CI: `checks-backend`, `lint-on-demand` and `test-frontend-coverage`.
+
+**Still running:**
+- **20 race runs of `TestVersion`:** about 10 more minutes.
+- **3 migration packages, rerunning:** `v1_19`, `v1_20` and `v1_25` failed in my first run. At least `v1_20` and `v1_25` show a lock on a shared git config file, so I think my test packages tripped over each other. I'm rerunning them one at a time on his branch and on `main` to confirm.
+- **CI on his PR:** the database suites, including the two Postgres shards AC4 needs, and lint and e2e. They usually take 20–40 minutes, so they may not finish much before the deadline.
+
+He can't merge until it's approved, so if CI is still running when the deadline gets close, you could approve based on the local results and check the shards afterwards.
+
+---
+
+_**User (2026-12-16 03:11:27Z)**_
+
+<task-notification>
+<task-id>bl2v5pt7g</task-id>
+<tool-use-id>toolu_01SWtszeHKSH8yAW6jo862Nr</tool-use-id>
+<output-file>C:\Users\carso\AppData\Local\Temp\claude\7ba6e69ad1da6bbf\b06a9f9a-cc5a-4271-b886-cd099d5990b0\tasks\bl2v5pt7g.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun migration tests one package at a time" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:11:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`cat "C:/Users/carso/AppData/Local/Temp/claude/7ba6e69ad1da6bbf/b06a9f9a-cc5a-4271-b886-cd099d5990b0/tasks/bl2v5pt7g.output"; date`
+
+```text
+== PR: all migration packages, one at a time
+ok  	gitea.dev/models/migrations/v1_15	0.137s
+ok  	gitea.dev/models/migrations/v1_16	0.317s
+ok  	gitea.dev/models/migrations/v1_17	0.127s
+ok  	gitea.dev/models/migrations/v1_18	0.201s
+ok  	gitea.dev/models/migrations/v1_19	0.075s
+ok  	gitea.dev/models/migrations/v1_20	0.403s
+ok  	gitea.dev/models/migrations/v1_21	0.048s [no tests to run]
+ok  	gitea.dev/models/migrations/v1_22	0.332s
+ok  	gitea.dev/models/migrations/v1_23	0.143s
+ok  	gitea.dev/models/migrations/v1_25	0.026s
+ok  	gitea.dev/models/migrations/v1_26	0.295s
+ok  	gitea.dev/models/migrations/v1_27	1.115s
+== main (d77f59ea11): v1_19 v1_20 v1_25
+ok  	gitea.dev/models/migrations/v1_19	0.053s
+ok  	gitea.dev/models/migrations/v1_20	0.523s
+ok  	gitea.dev/models/migrations/v1_25	0.023s
+second copy deleted
+
+[exited with code 0]
+Tue Dec 15 22:11:28 EST 2026
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:11:32Z)**_
+
+The migration failures were my test setup, not Arjun's code. Run one package at a time, every migration package on his branch passes, including the 3 that failed before (`v1_19`, `v1_20`, `v1_25`). Those 3 also pass on an older copy of `main`.
+
+Still waiting on the 20 race runs of `TestVersion`, a few more minutes. Then I'll show you the review draft.
+
+---
+
+_**User (2026-12-16 03:11:54Z)**_
+
+<task-notification>
+<task-id>b2f3tff7h</task-id>
+<tool-use-id>toolu_014U2Bxy8o4ASFQw4uMLqqfF</tool-use-id>
+<output-file>C:\Users\carso\AppData\Local\Temp\claude\7ba6e69ad1da6bbf\b06a9f9a-cc5a-4271-b886-cd099d5990b0\tasks\b2f3tff7h.output</output-file>
+<status>completed</status>
+<summary>Background command "Run PR #220's tests in a temporary WSL copy" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:12:05Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`tail -3 "C:/Users/carso/AppData/Local/Temp/claude/7ba6e69ad1da6bbf/b06a9f9a-cc5a-4271-b886-cd099d5990b0/tasks/b2f3tff7h.output"; S=/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; grep -E '^--- (PASS|FAIL)' $S/r220-int.log; date; R=CSCI-435-SE/gitea; gh pr view 220 -R $R --json headRefOid,reviews,statusCheckRollup --jq '"head=\(.headRefOid[:10]) reviews=\([.reviews[]|.author.login+":"+.state])\n" + ([.statusCheckRollup[]|select(.name|test("test-|lint|checks"))|"\(.name)=\(.conclusion // .status)"]|join(" "))'`
+
+```text
+temporary copy deleted
+
+[exited with code 0]
+--- PASS: TestAPIPullReviewApplySuggestion (4.71s)
+--- PASS: TestListPullCommits (0.16s)
+--- PASS: TestPullReviewApplySuggestion (6.19s)
+--- PASS: TestRepoCalendar (0.31s)
+--- PASS: TestVersion (0.09s)
+Tue Dec 15 22:12:04 EST 2026
+head=ade17ccade reviews=[]
+lint-backend= test-frontend-coverage=SUCCESS test-e2e=SUCCESS test-pgsql-shard-1= lint-on-demand=SUCCESS test-pgsql-shard-2= checks-backend=SUCCESS test-sqlite= test-unit= test-unit-gogit= test-mysql= test-mssql=
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:12:06Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`grep -E 'race runs|unit -race' -A0 "C:/Users/carso/AppData/Local/Temp/claude/7ba6e69ad1da6bbf/b06a9f9a-cc5a-4271-b886-cd099d5990b0/tasks/b2f3tff7h.output"`
+
+```text
+== unit -race
+--
+race runs=20 clean=20 race=0 other=0
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:12:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Write the PR #220 review draft
+
+```bash
+S=/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad; cat > $S/review220.md <<'EOF'
+### Code Review — @CarsonRackley
+
+**Checked:** I reviewed commit ade17ccade against AC1–AC4 and the revised Design Decision in #207.
+
+- **Code:** I read the full diff. `InitEngine` adds the registered hooks before `SetDefaultEngine` shares the engine, and registering the same hook value twice adds nothing. `fixturesLoader` is an `atomic.Pointer`, and the hook returns early while it is nil. The three callers of `InitFixtures` are all covered: integration `TestMain` and `migrationtest` register before their engine is created, and `CreateTestEngine` adds the hook before it shares its engine. The hook now also sees `CREATE TABLE` and the other schema statements while tables are created, but it already ignores `CREATE`, `ALTER`, `DROP` and `PRAGMA`, so they can't reach its "unrecognized sql" panic.
+- **Tests:** I ran these locally (WSL, SQLite):
+  - The three new tests, then `models/db`, `models/unittest` and `models/issues` with `-race`: all ok.
+  - Every `models/migrations` package, one package at a time: all ok.
+  - 5 integration tests that load fixtures (`TestVersion`, `TestRepoCalendar`, `TestListPullCommits`, `TestPullReviewApplySuggestion`, `TestAPIPullReviewApplySuggestion`): all pass.
+  - AC3: `TestVersion` alone under `-race`, 20 runs: 20 clean, no race report and no panic. On `main`, 4 of my 20 runs hit the `Hooks` race.
+- **CI on this commit:** `checks-backend`, `test-e2e`, `test-frontend-coverage` and `lint-on-demand` passed. The database suites, including the two Postgres shards for AC4, were still running when I posted this.
+- **Cases considered:**
+  - Writes during migrations, before the loader exists: skipped, then reset by the first `Load()`, which marks every table unsynced.
+  - Each migration test's new engine gets exactly one hook. The AC1 test registers twice and checks two engines.
+  - The unit-test path starts no background goroutines, so adding the hook in `CreateTestEngine` is safe.
+  - SQL the hook can't parse, with no loader: no panic (`TestFixturesHookWithoutLoader`).
+  - A write after the loader is set still marks its table (`TestFixturesHookWithLoader`).
+
+| Criterion | Score (1–10) | Notes |
+| --- | --- | --- |
+| Correctness: does the change do what the issue asked? | 9 | The hook is on every engine before it is shared, and the loader race is gone. AC1–AC3 hold in my runs. AC4 waits on the Postgres shards. |
+| Test coverage: are tests present and meaningful? | 9 | The AC1 test gives the same result on every run without the race detector, and each new test was shown to fail with its part of the fix removed. |
+| Test evidence: does every AC have a test? Are the expected values justified? | 9 | Every AC has a row with its source. AC4's run links are still to be added. |
+| Code quality: consistent style, clear naming, no unnecessary duplication | 9 | Small and focused. One shared hook value makes registering idempotent without extra state. |
+| Documentation: inline comments and PR description are clear | 9 | Comments say why and link #207. Tech Debt names the test-only hook point in production code and the other global engine races. |
+| AI transparency: if AI was used, is there evidence of human verification? | 9 | The AI-written tests are named, and their expected values come from AC1. Breaking the fix three ways shows the tests can fail. |
+| Overall: would you merge this as-is? | 9 | Yes, once the Postgres shards pass. |
+
+**Not blocking:**
+- Add the shard run links to AC4's row once they finish. That's a description edit, not a commit, so this approval still stands.
+- `LoadFixtures` still panics if it runs after a failed `InitFixtures`, as it did before, because the loader is nil. A clear error there would be nicer, but it's out of scope.
+
+**Verdict:** Approved, on the condition that `test-pgsql-shard-1` and `test-pgsql-shard-2` pass (AC4).
+
+— @CarsonRackley, drafted with Claude Code (claude-opus-5-5)
+EOF
+echo done
+```
+
+```text
+done
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:12:43Z)**_
+
+Everything I ran on Arjun's PR #220 passed, and the review draft below approves it on one condition: the two Postgres shards have to pass first. Nothing is posted yet.
+
+**My runs (WSL, SQLite):**
+- **New tests and unit tests:** his 3 new tests, plus the `models/db`, `models/unittest` and `models/issues` tests with the race detector: all pass.
+- **Migration tests:** every package, run one at a time: all pass.
+- **Integration tests:** 5 that load fixtures: all pass.
+- **AC3:** 20 race runs of `TestVersion`: 20 clean, with no race and no panic. On `main`, 4 of 20 hit the race.
+- **CI:** `checks-backend`, `test-e2e`, `test-frontend-coverage` and `lint-on-demand` passed. The database suites, including the Postgres shards for AC4, are still running.
+
+The draft is saved at `C:\Users\carso\AppData\Local\Temp\claude\s\405177712875\scratchpad\review220.md`:
+
+> ### Code Review — @CarsonRackley
+>
+> **Checked:** I reviewed commit ade17ccade against AC1–AC4 and the revised Design Decision in #207.
+>
+> - **Code:** I read the full diff. `InitEngine` adds the registered hooks before `SetDefaultEngine` shares the engine, and registering the same hook value twice adds nothing. `fixturesLoader` is an `atomic.Pointer`, and the hook returns early while it is nil. The three callers of `InitFixtures` are all covered: integration `TestMain` and `migrationtest` register before their engine is created, and `CreateTestEngine` adds the hook before it shares its engine. The hook now also sees `CREATE TABLE` and the other schema statements while tables are created, but it already ignores `CREATE`, `ALTER`, `DROP` and `PRAGMA`, so they can't reach its "unrecognized sql" panic.
+> - **Tests:** I ran these locally (WSL, SQLite):
+>   - The three new tests, then `models/db`, `models/unittest` and `models/issues` with `-race`: all ok.
+>   - Every `models/migrations` package, one package at a time: all ok.
+>   - 5 integration tests that load fixtures (`TestVersion`, `TestRepoCalendar`, `TestListPullCommits`, `TestPullReviewApplySuggestion`, `TestAPIPullReviewApplySuggestion`): all pass.
+>   - AC3: `TestVersion` alone under `-race`, 20 runs: 20 clean, no race report and no panic. On `main`, 4 of my 20 runs hit the `Hooks` race.
+> - **CI on this commit:** `checks-backend`, `test-e2e`, `test-frontend-coverage` and `lint-on-demand` passed. The database suites, including the two Postgres shards for AC4, were still running when I posted this.
+> - **Cases considered:**
+>   - Writes during migrations, before the loader exists: skipped, then reset by the first `Load()`, which marks every table unsynced.
+>   - Each migration test's new engine gets exactly one hook. The AC1 test registers twice and checks two engines.
+>   - The unit-test path starts no background goroutines, so adding the hook in `CreateTestEngine` is safe.
+>   - SQL the hook can't parse, with no loader: no panic (`TestFixturesHookWithoutLoader`).
+>   - A write after the loader is set still marks its table (`TestFixturesHookWithLoader`).
+>
+> | Criterion | Score (1–10) | Notes |
+> | --- | --- | --- |
+> | Correctness: does the change do what the issue asked? | 9 | The hook is on every engine before it is shared, and the loader race is gone. AC1–AC3 hold in my runs. AC4 waits on the Postgres shards. |
+> | Test coverage: are tests present and meaningful? | 9 | The AC1 test gives the same result on every run without the race detector, and each new test was shown to fail with its part of the fix removed. |
+> | Test evidence: does every AC have a test? Are the expected values justified? | 9 | Every AC has a row with its source. AC4's run links are still to be added. |
+> | Code quality: consistent style, clear naming, no unnecessary duplication | 9 | Small and focused. One shared hook value makes registering idempotent without extra state. |
+> | Documentation: inline comments and PR description are clear | 9 | Comments say why and link #207. Tech Debt names the test-only hook point in production code and the other global engine races. |
+> | AI transparency: if AI was used, is there evidence of human verification? | 9 | The AI-written tests are named, and their expected values come from AC1. Breaking the fix three ways shows the tests can fail. |
+> | Overall: would you merge this as-is? | 9 | Yes, once the Postgres shards pass. |
+>
+> **Not blocking:**
+> - Add the shard run links to AC4's row once they finish. That's a description edit, not a commit, so this approval still stands.
+> - `LoadFixtures` still panics if it runs after a failed `InitFixtures`, as it did before, because the loader is nil. A clear error there would be nicer, but it's out of scope.
+>
+> **Verdict:** Approved, on the condition that `test-pgsql-shard-1` and `test-pgsql-shard-2` pass (AC4).
+>
+> — @CarsonRackley, drafted with Claude Code (claude-opus-5-5)
+
+The review leaves out the fact that his PR cites your re-review note, which isn't posted on #207. You can still post the re-review draft if you want the spec side complete.
+
+Want me to post this on PR #220 as your approving GitHub review?
+
+---
+
+_**User (2026-12-16 03:13:16Z)**_
+
+post the 207 re review, ill post the approval
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:13:19Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; gh api graphql -f query='{repository(owner:"CSCI-435-SE",name:"gitea"){issue(number:207){lastEditedAt comments(last:3){nodes{author{login} createdAt}}}}}' --jq '.data.repository.issue'`
+
+```text
+{"comments":{"nodes":[{"author":{"login":"arjunsb26"},"createdAt":"2026-12-15T23:44:51Z"},{"author":{"login":"CarsonRackley"},"createdAt":"2026-12-15T23:50:33Z"},{"author":{"login":"arjunsb26"},"createdAt":"2026-12-16T03:11:45Z"}]},"lastEditedAt":"2026-12-16T03:11:44Z"}
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:13:24Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; gh api repos/$R/issues/207/comments --jq '.[]|select(.created_at>"2026-12-15T23:45")|.user.login+" "+.created_at+"\n"+.body+"\n-----"'; gh api graphql -f query='{repository(owner:"CSCI-435-SE",name:"gitea"){issue(number:207){userContentEdits(first:1){nodes{editedAt diff}}}}}' --jq '.data.repository.issue.userContentEdits.nodes[0].diff' > /c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad/i207-v3.md; diff /c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad/i207-new.md /c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad/i207-v3.md`
+
+```text
+CarsonRackley 2026-12-15T23:50:33Z
+Spec reviewed (re-review) — @CarsonRackley
+
+Re-checked the revised Design Decision and ACs against my three points, with the code on main at c1efe0c93c:
+
+| Checked                                               | Result                                                                                                                                                                                                                                                                  |
+|-------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1. fixturesLoader ready before the hook's first write | Done. The hook skips while the loader is nil, so migrations no longer crash it, and the atomic covers the read while cron tasks run. My earlier test of a nil check with the hook added in InitEngine started cleanly and had 20 of 20 clean -race runs of TestVersion. |
+| Skipped writes lose nothing                           | True. NewFixturesLoader marks every registered table unsynced (fixtures_loader.go:236), so the first Load() reloads every fixture table and empties every other table.                                                                                                  |
+| 2. Migration tests get the hook, only once            | Done. Registering before db.InitEngine with an idempotent register gives each new engine one copy, and moving AddHook into CreateTestEngine keeps the unit-test path. Those are the only three callers of InitFixtures.                                                 |
+| 3. AC3 and AC4 cover fixturesLoader                   | Done, and AC3 now also catches a startup panic.                                                                                                                                                                                                                         |
+| Alternatives                                          | My option is listed with a fair reason it lost. Three alternatives, each with a reason.                                                                                                                                                                                 |
+
+Cases considered: writes during migrations (skipped, then reset by the first Load()), the unit-test path (no cron, keeps its own hook), one new engine per migration test (one hook each), and tests/integration/migration-test, which doesn't load fixtures, so it needs nothing.
+
+Two notes, not blocking:
+- AC2's "exactly once per engine" won't show up as a failure in the suites: a second copy of the hook only marks tables twice. Please check it in AC1's unit test, for example by registering twice, calling InitEngine twice, and checking that the hook runs once per query on each engine.
+- In the migration tests, between db.InitEngine and InitFixtures the hook sees the previous test's loader, not nil. That's harmless because InitFixtures replaces it, but a line in Consequences would save a reviewer the question.
+
+Scope: small still fits.
+
+Verdict: Approved. The spec is ready to implement.
+
+— @CarsonRackley, drafted with Claude Code (claude-opus-5-5)
+-----
+arjunsb26 2026-12-16T03:11:45Z
+**Scope reclassified: small → medium.** I changed the `scope:` label and the Scope section today, after the work was done. Both of @CarsonRackley's spec reviews judged it small, and that was a fair call for the design as first written, which only moved where one hook is added. The work turned out larger:
+
+- **Four packages, not one:** `models/db` (a new hook registration point in `InitEngine`), `models/unittest` (the hook and `fixturesLoader`), `models/migrations/migrationtest` and the integration `TestMain`.
+- **A redesign after the spec review.** The first design crashed at startup, because migrations write before the loader exists. The fix needed a concurrency change: `fixturesLoader` became an `atomic.Pointer`, and the hook skips writes until it's set.
+- **Three new unit tests,** each checked against a deliberately broken fix, plus 40 `-race` runs before the fix and 20 after (PR #220).
+
+I'm stating it here so the change is visible rather than a silent edit. If the instructor or TA thinks small still fits, I accept that.
+
+— @arjunsb26, drafted with Claude Code (claude-opus-5-5)
+
+-----
+61c61,62
+< small (`scope: small`). Test start-up code in `models/db`, `models/unittest` and `tests/integration`, no product behaviour change.
+---
+> medium (`scope: medium`), reclassified from small on Dec 15 after the work was done. See the comment below. It touches four packages: the engine setup in `models/db`, the fixtures hook and loader in `models/unittest`, `models/migrations/migrationtest` and the integration `TestMain`. The design had to be revised after the spec review found the first version crashed at startup, and it now includes a concurrency change (`fixturesLoader` as an `atomic.Pointer`). The fix is test start-up code only, with no product behaviour change.
+>
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:13:30Z)**_
+
+I didn't post the re-review: **you already posted it on #207 yourself** at 6:50 PM (https://github.com/CSCI-435-SE/gitea/issues/207#issuecomment-*). It's the same text as my draft, so a second copy would just duplicate it.
+
+**Arjun has changed #207's scope from small to medium.** He did it at 10:11 PM, after the work was done, and explained it in a comment on #207. That brings his load to one medium issue, which meets the minimum. Your re-review says "small still fits", but he acknowledges that in his comment.
+
+**Your report on #219 is now out of date in two places:**
+- The issue table lists #207 as **1 point, Small**.
+- The spec section says **"Re-review: TODO"**, but your re-review was posted at 6:50 PM.
+
+Do you want me to push those two fixes to #219? Medium is 2 points. If someone has already approved #219, the push will need a new approval.
+
+---
+
+_**User (2026-12-16 03:14:11Z)**_
+
+ok sync my AI logs and then update the report for what arjun actually did and all the TODOs
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:14:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; date; for n in 218 219 220; do gh pr view $n -R $R --json number,state,headRefOid,reviews,mergedAt,mergedBy --jq '"#\(.number) \(.state) head=\(.headRefOid[:10]) merged=\(.mergedAt) by=\(.mergedBy.login) reviews=\([.reviews[]|.author.login+":"+.state+":"+.commit.oid[:7]])"'; done; gh pr view 220 -R $R --json statusCheckRollup --jq '[.statusCheckRollup[]|select(.name|test("test-|lint|checks"))|"\(.name)=\(.conclusion // .status)"]|join(" ")'; git -C "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" fetch -q origin; git -C "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" ls-tree -r --name-only origin/main ai-logs/sprint4/arjunsb26; gh pr list -R $R --state all --author arjunsb26 --limit 5 --json number,title,state,files --jq '.[]|"#\(.number) \(.state) \(.title) logs=\([.files[].path|select(test("ai-logs"))]|join(","))"'; gh api repos/$R/issues/207/comments --jq '.[]|select(.user.login=="CarsonRackley")|.html_url'`
+
+```text
+Tue Dec 15 22:14:24 EST 2026
+#218 OPEN head=e4cec07f8f merged=null by=null reviews=["ab-wm:APPROVED:e4cec07"]
+#219 OPEN head=c223a1c207 merged=null by=null reviews=[]
+#220 MERGED head=ade17ccade merged=2026-12-16T03:13:52Z by=CarsonRackley reviews=["CarsonRackley:APPROVED:ade17cc"]
+lint-backend=SUCCESS test-frontend-coverage=SUCCESS test-e2e=SUCCESS test-pgsql-shard-1= lint-on-demand=SUCCESS test-pgsql-shard-2= checks-backend=SUCCESS test-sqlite= test-unit= test-unit-gogit=SUCCESS test-mysql= test-mssql=
+#220 MERGED fix(unittest): add the fixtures hook before the engine is shared (#207) logs=
+#199 MERGED chore(ai-log): add arjunsb26's #160 and PR #170 session logs (#160) logs=ai-logs/sprint3/arjunsb26/2026-11-15_claude-code_pr-170-fix.md,ai-logs/sprint3/arjunsb26/2026-11-19_claude-code_issue-160-api-apply.md
+#193 MERGED feat(api): apply a review suggestion as a commit through the API (#160) logs=
+#170 MERGED chore(ai-log): add arjunsb26's Sprint 3 session logs (#160) logs=ai-logs/sprint3/arjunsb26/2026-11-05_claude-code_sprint3-quiz-prep.md,ai-logs/sprint3/arjunsb26/2026-11-12_claude-code_issue-160-api-suggestion-test.md
+#165 MERGED docs(sprint3): add arjunsb26's mid-sprint check-in logs=
+https://github.com/CSCI-435-SE/gitea/issues/207#issuecomment-7711144200
+https://github.com/CSCI-435-SE/gitea/issues/207#issuecomment-7753268452
+https://github.com/CSCI-435-SE/gitea/issues/207#issuecomment-7753788294
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:14:51Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`R=CSCI-435-SE/gitea; gh api repos/$R/pulls/220/commits --jq '.[0].commit.author.date, .[0].commit.committer.date'; gh issue view 207 -R $R --json state,labels,closedAt --jq '"\(.state) \(.closedAt) \([.labels[].name]|join(","))"'; gh api repos/$R/issues/comments/7753788294 --jq '.created_at+" "+.body[:80]'`
+
+```text
+2026-12-16T03:02:16Z
+2026-12-16T03:02:16Z
+CLOSED 2026-12-16T03:13:53Z bug,scope: medium,type/testing,type/bug
+2026-12-15T23:50:33Z Spec reviewed (re-review) — @CarsonRackley
+
+Re-checked the revised Design Decisi
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:14:57Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" && git status -s && git switch -q docs/sprint4-report && git pull -q --ff-only && grep -n -E 'TODO|#207|Late merges|If #207' docs/sprint4/report.md | cut -c1-140`
+
+```text
+17:- **Hardening the test suites.** Three flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under t
+19:8 of the 9 issues on the milestone are closed, each by a merged PR. #207: TODO.
+21:**If #207 is not merged by the Dec 15, 11:59 PM deadline:** every TODO for #207 in this report means it was not done this sprint, and arj
+45:- **Hardening.** #207 was found by Jack-Donohue while checking #185 under the race detector, and was taken by arjunsb26.
+61:| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 1 | Small | TODO |
+76:- **#207** was reviewed by CarsonRackley on Dec 14 (changes needed), and arjunsb26 revised the design on Dec 15. Re-review: TODO.
+80:- **Testing a spec's design before approving it.** For #207, running the proposed design showed that integration tests crash at startup: 
+96:- **#207:** The fixtures hook is added to each engine when `InitEngine` creates it, before any cron task can query, and the fixtures load
+110:| #207 Fixtures hook at startup | arjunsb26 | — | TODO | TODO | TODO | TODO | The fixtures hook is on the engine before cron tasks sta
+124:- **Go unit tests:** #204, #205, #208, #209, #210, #213, #215, and #207's PR: TODO
+128:- **Race detector runs:** #208 ran the affected tests repeatedly under `-race`, as supporting evidence next to its unit test (below). #2
+390:| Lessons learned | Have prior experience, didn't have anything notable or unexpected. This sprint, having Claude run a spec's proposed 
+397:| Total Sessions | TODO |
+450:**What works better:** `main` now runs every test suite after each merge and on sprint tags (#181), and failed e2e tests keep a Playwrig
+458:Splitting large issues into small and medium sub-issues with one owner each worked from Sprint 1 (#12's close reasons) through Sprint 3 
+480:| D4 | PRs with Test Evidence and Tech Debt | 8 code PRs merged (#207: TODO), each approved on its latest commit with a review that says
+491:- **Spec reviews that ran the code.** #207's review found a startup crash in the proposed design, and #211's found a case its ACs had wr
+497:- **Late merges again.** #102, #211 and #214 merged on the evening of Dec 15, the due date, and #211 and #214 were only filed on Dec 14.
+499:- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that r
+510:- #207, if its PR was not merged by the deadline: implement the revised design (the fixtures hook added in `InitEngine`, and the loader
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:15:01Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+
+`cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea"; sed -n 21p docs/sprint4/report.md; sed -n 128p docs/sprint4/report.md; sed -n 132p docs/sprint4/report.md; sed -n 450p docs/sprint4/report.md | cut -c150-; sed -n 499p docs/sprint4/report.md; sed -n 508,511p docs/sprint4/report.md`
+
+```text
+**If #207 is not merged by the Dec 15, 11:59 PM deadline:** every TODO for #207 in this report means it was not done this sprint, and arjunsb26's session count (AI Tool Usage) is the number of logs in his Sprint 4 folder, 0 if it is empty. Its spec was reviewed on Dec 14 and its design revised on Dec 15, but the fix was not merged, so it carries over (Future Work). No other issue or PR depends on it, and the rest of this report stands as written.
+- **Race detector runs:** #208 ran the affected tests repeatedly under `-race`, as supporting evidence next to its unit test (below). #207: TODO.
+- **Timing-dependent failures (#185, #195).** Clean CI runs alone don't prove a race or deadlock is gone. #185's unit test is reported by `-race` on every run without the fix, with repeated `-race` runs as supporting evidence. #195's deadlock was reproduced on a local SQL Server, and its integration test posts a review comment during a push sync.
+6). Three flaky tests and races were fixed this sprint (#171, #185, #195), and #207: TODO.
+- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that review.
+There is no Sprint 5. If work continued, this would come next:
+
+- #207, if its PR was not merged by the deadline: implement the revised design (the fixtures hook added in `InitEngine`, and the loader as an atomic pointer).
+- Link #61 and #62 in the code comments of the two WebKit Tab-order skips (`aria-menu.test.ts:44`, `menus.test.ts:54`).
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:15:27Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Fill in Arjun's #207 work in the report
+
+```bash
+cat > /c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad/done207.py <<'PY'
+import sys
+p=sys.argv[1]; s=open(p,encoding='utf-8').read()
+L=s.split('\n')
+def line(prefix): 
+    m=[i for i,l in enumerate(L) if l.startswith(prefix)]; assert len(m)==1,prefix; return m[0]
+L[line('**If #207 is not merged')]=None
+R=[
+("Three flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under the race detector (#185), and a deadlock on MSSQL when a comment is posted during a push (#195). A race at integration test startup (#207): TODO.",
+ "Four flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under the race detector (#185), a deadlock on MSSQL when a comment is posted during a push (#195), and a race at integration test startup (#207)."),
+("8 of the 9 issues on the milestone are closed, each by a merged PR. #207: TODO.","All 9 issues on the milestone are closed, each by a merged PR."),
+("| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 1 | Small | TODO |",
+ "| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 2 | Medium (reclassified from small on Dec 15, reason on the issue) | Done (PR #220) |"),
+("and arjunsb26 revised the design on Dec 15. Re-review: TODO.","then arjunsb26 revised the design and CarsonRackley re-reviewed and approved it on Dec 15, before PR #220's first commit."),
+("| #207 Fixtures hook at startup | arjunsb26 | — | TODO | TODO | TODO | TODO |","| #207 Fixtures hook at startup | arjunsb26 | — | [#220](https://github.com/CSCI-435-SE/gitea/pull/220) | arjunsb26 | CarsonRackley | Merged |"),
+("- **Go unit tests:** #204, #205, #208, #209, #210, #213, #215, and #207's PR: TODO","- **Go unit tests:** #204, #205, #208, #209, #210, #213, #215, #220"),
+("- **Race detector runs:** #208 ran the affected tests repeatedly under `-race`, as supporting evidence next to its unit test (below). #207: TODO.",
+ "- **Race detector runs:** #208 and #220 ran the affected tests repeatedly under `-race` (#220: `TestVersion` 20 times, 20 clean), as supporting evidence next to their unit tests (below)."),
+("- **Timing-dependent failures (#185, #195).** Clean CI runs alone don't prove a race or deadlock is gone. #185's unit test is reported by `-race` on every run without the fix, with repeated `-race` runs as supporting evidence.",
+ "- **Timing-dependent failures (#185, #195, #207).** Clean CI runs alone don't prove a race or deadlock is gone. #185's unit test is reported by `-race` on every run without the fix, and #207's unit test checks that the hook is on each engine once, without needing the race detector, with repeated `-race` runs as supporting evidence."),
+("| Total Sessions | TODO |","| Total Sessions | None in the folder as of Dec 15, 10 PM |"),
+("Three flaky tests and races were fixed this sprint (#171, #185, #195), and #207: TODO.","Four flaky tests and races were fixed this sprint (#171, #185, #195, #207)."),
+("| 8 code PRs merged (#207: TODO),","| 9 code PRs merged,"),
+("- **Late merges again.** #102, #211 and #214 merged on the evening of Dec 15, the due date,","- **Late merges again.** #102, #211, #214 and #207 merged on the evening of Dec 15, the due date,"),
+("- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that review.",
+ "- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that review. Its PR was opened and merged two hours before the deadline."),
+("There is no Sprint 5. If work continued, this would come next:\n\n- #207, if its PR was not merged by the deadline: implement the revised design (the fixtures hook added in `InitEngine`, and the loader as an atomic pointer).\n",
+ "There is no Sprint 5. If work continued, this would come next:\n\n"),
+]
+s='\n'.join(l for l in L if l is not None)
+s=s.replace("All 9 issues on the milestone are closed, each by a merged PR. #207: TODO.\n\n\n","8 of the 9 issues on the milestone are closed, each by a merged PR. #207: TODO.\n\n")
+for a,b in R:
+    assert s.count(a)==1,a[:70]; s=s.replace(a,b)
+s=s.replace("the team closed 56 issues on the Sprint 1–4 milestones","the team closed 57 issues on the Sprint 1–4 milestones")
+open(p,'w',encoding='utf-8',newline='\n').write(s)
+PY
+cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea"; MSYS_NO_PATHCONV=1 wsl.exe -d Debian --exec python3 /mnt/c/Users/carso/AppData/Local/Temp/claude/s/405177712875/scratchpad/done207.py "/mnt/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea/docs/sprint4/report.md" && grep -c -E 'TODO|⬜' docs/sprint4/report.md; sed -n 15,24p docs/sprint4/report.md; grep -n '57 issues\|Medium (reclass' docs/sprint4/report.md | cut -c1-90; grep -n -B1 -A1 '^- Link #61' docs/sprint4/report.md; grep -n ' $' docs/sprint4/report.md | head -2; grep -c '' docs/sprint4/report.md
+```
+
+```text
+0
+- **Finishing the team feature, code suggestions in pull request reviews (#151).** S9 (#203) added applying several suggestions through the API and showing their applied state there. Two bugs found while reviewing and testing the feature were fixed: suggestions revealed by "Expand" on the Files tab had no Apply button (#211), and a batch Apply answered "An error occurred" instead of naming the suggestion it refused (#214). #151 was closed on Dec 15.
+- **The calendar feeds left over from Sprint 2's #36.** #101 added a revocable calendar token, so calendar apps can subscribe to private repositories' milestone, issue and pull request feeds. #102 built on it with one personal feed of every deadline assigned to the user, across all their repositories.
+- **Hardening the test suites.** Four flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under the race detector (#185), a deadlock on MSSQL when a comment is posted during a push (#195), and a race at integration test startup (#207).
+
+All 9 issues on the milestone are closed, each by a merged PR.
+
+
+## Sprint 3 Carryovers
+
+| Sprint 3 item | What happened in Sprint 4 |
+60:| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 2 | 
+439:Our Sprint 0 release, `v1.27.3-csci435-s0`, was upstream Gitea 1.27.3 with the course 
+508-
+509:- Link #61 and #62 in the code comments of the two WebKit Tab-order skips (`aria-menu.test.ts:44`, `menus.test.ts:54`).
+509
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:15:29Z)**_
+
+Report updated with Arjun's real #207 work; no TODOs left. Cleaning up a blank line and pushing it.
+
+_**Agent (claude-opus-5-5 2026-12-16 03:15:36Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Commit and push the report update
+
+```bash
+cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" && f=docs/sprint4/report.md && sed -i '/^All 9 issues on the milestone are closed, each by a merged PR\.$/{n;/^$/{n;/^$/d}}' $f && sed -n 19,22p $f && git add $f && git commit -q -F - <<'EOF' && git log -1 --format='%h %ae %s' && git push 2>&1 | tail -1
+docs(sprint4): fill in #207 now that PR #220 is merged (#151)
+
+arjunsb26's #207 merged in PR #220, reviewed by CarsonRackley, and was
+reclassified as medium. Replaces the TODOs and the fallback clause.
+
+Assisted-by: Claude Code:claude-opus-5-5
+EOF
+```
+
+```text
+All 9 issues on the milestone are closed, each by a merged PR.
+
+## Sprint 3 Carryovers
+
+50bde95336 cdrackley@wm.edu docs(sprint4): fill in #207 now that PR #220 is merged (#151)
+   c223a1c207..50bde95336  docs/sprint4-report -> docs/sprint4-report
+[This command modified 1 file you've previously read: docs\sprint4\report.md. Call Read before editing.]
+```
+</details></tool-use>
+
+_**Agent (claude-opus-5-5 2026-12-16 03:15:43Z)**_
+
+I've updated and pushed the report on PR #219 (commit 50bde95336). It now shows what Arjun actually did, and **no TODOs are left**:
+- **#207:** done in PR #220, written by Arjun, reviewed and merged by you. It's now **2 points, Medium**, with "reclassified from small on Dec 15, reason on the issue".
+- **Spec section:** reviewed Dec 14, then revised by Arjun and re-reviewed and approved by you on Dec 15, before PR #220's first commit.
+- **Counts restored:** all 9 milestone issues closed, 9 code PRs merged, 57 issues across the sprints, and four flaky tests or races fixed.
+- **Tests:** PR #220 is added to the unit test list, with its 20 clean race runs.
+- **Late merges:** #207 is added to the list of last-day merges, and "#207 waited" now says its PR was opened and merged two hours before the deadline.
+- **Removed:** the fallback clause and the #207 item in Future Work.
+- **Arjun's sessions:** "None in the folder as of Dec 15, 10 PM". He has no Sprint 4 logs on `main` or in any PR. If he files some tonight, that cell needs changing.
+
+**#220 merged before CI finished.** The Postgres shards (AC4), the other database suites and `test-unit` were still running at 10:14 PM. If any of them fails, `main` gets a failure from this PR.
+
+**I haven't synced your AI logs yet.** ab-wm has approved your logs PR #218 on its latest commit, and pushing a new sync would undo that approval.
+- **Push the sync to #218 anyway.** It covers this review and the report update, but someone has to approve #218 again before midnight.
+- **Merge #218 as it is now, and skip the sync.** It keeps the approval, but the log then stops before the #220 review.
+
+Should I push the new sync to #218, which cancels ab-wm's approval?
+
+---
+
+_**User (2026-12-16 03:16:12Z)**_
+
+yes push it
+
+---
+
+_**Agent (claude-opus-5-5 2026-12-16 03:16:16Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="Bash"><details>
+<summary>Tool use: **Bash**</summary>
+Re-sync today's log and push it to the logs PR
+
+```bash
+cd "/c/Users/carso/Desktop/Classes/Year 4/SEM 1/Software Engineering/Gitea" && git status -s && git switch -q chore/sprint4-ai-logs-carson && git pull -q --ff-only && specstory sync claude --no-cloud-sync 2>&1 | tail -2 && cp .specstory/history/2026-12-14_18-36-28Z-tell-me-what-everyone.md ai-logs/sprint4/CarsonRackley/2026-12-14_claude-code_issue-211-207-spec-review-ai-comments.md && git add ai-logs/sprint4/CarsonRackley && git commit -q -F - <<'EOF' && git log -1 --stat --format='%h %ae %s' && git push 2>&1 | tail -1
+chore(ai-log): sync Carson's Dec 14 session log again (#195)
+
+Picks up the rest of the session: the PR #220 review and the report
+update for #207.
+
+Assisted-by: Claude Code:claude-opus-5-5
+EOF
+date
+```
+</details></tool-use>
