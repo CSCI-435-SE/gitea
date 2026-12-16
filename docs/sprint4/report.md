@@ -392,7 +392,7 @@ Arjun Bhat
 | **Arjun Bhat (arjunsb26)** | |
 | --- | --- |
 | Tools Used | Claude Code (VS Code extension) + SpecStory |
-| Total Sessions | None in the folder as of Dec 15, 10 PM |
+| Total Sessions | 3 (Dec 1, Dec 7, Dec 10–15). The Dec 10 session's SpecStory log stops at a disk-full error on Dec 15; the full-export file next to it covers the rest |
 | Link to logs | [https://github.com/CSCI-435-SE/gitea/tree/main/ai-logs/sprint4/arjunsb26](https://github.com/CSCI-435-SE/gitea/tree/main/ai-logs/sprint4/arjunsb26) |
 | Lessons learned | Claude is a go-getter and very proactive, unprompted it will (for instance when I asked if new changes would break anything, it said it would be easier to test itself than explain and did exactly so) |
 
