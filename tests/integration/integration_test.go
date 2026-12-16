@@ -47,6 +47,7 @@ func testMain(m *testing.M) int {
 	graceful.InitManager(managerCtx)
 	defer cancel()
 
+	unittest.RegisterFixturesHook() // before InitIntegrationTest creates the engine and starts the cron tasks
 	err := tests.InitIntegrationTest()
 	if err != nil {
 		return testlogger.MainErrorf("InitTest error: %v", err)
