@@ -216,6 +216,7 @@ func CreateTestEngine(testSQLiteFile string, opts FixturesOptions) error {
 		return err
 	}
 	x.SetMapper(names.GonicMapper{})
+	x.AddHook(fixturesHook) // not shared yet, and unit tests start no background goroutines
 	db.SetDefaultEngine(context.Background(), x)
 
 	if err = db.SyncAllTables(); err != nil {

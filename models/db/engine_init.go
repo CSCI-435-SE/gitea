@@ -6,13 +6,21 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sync"
 
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 
 	"xorm.io/xorm"
+	"xorm.io/xorm/contexts"
 	"xorm.io/xorm/names"
 )
+
+var testEngineHooks struct {
+	mu    sync.Mutex
+	hooks []contexts.Hook
+}
 
 func init() {
 	gonicNames := []string{"SSL", "UID"}
@@ -66,8 +74,25 @@ func InitEngine(ctx context.Context) error {
 		})
 	}
 
+	testEngineHooks.mu.Lock()
+	for _, hook := range testEngineHooks.hooks {
+		xe.AddHook(hook)
+	}
+	testEngineHooks.mu.Unlock()
+
 	SetDefaultEngine(ctx, xe)
 	return nil
+}
+
+// RegisterTestEngineHook makes InitEngine add the hook to every engine it creates, before the engine is shared.
+// Tests only: adding a hook to a shared engine races with the goroutines that query it at startup (#207).
+// Registering the same hook again does nothing.
+func RegisterTestEngineHook(hook contexts.Hook) {
+	testEngineHooks.mu.Lock()
+	defer testEngineHooks.mu.Unlock()
+	if !slices.Contains(testEngineHooks.hooks, hook) {
+		testEngineHooks.hooks = append(testEngineHooks.hooks, hook)
+	}
 }
 
 // SetDefaultEngine sets the default engine for db

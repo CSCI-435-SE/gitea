@@ -44,6 +44,7 @@ func PrepareTestEnv(t *testing.T, skip int, syncModels ...any) (db.EngineMigrati
 		}
 	}
 
+	unittest.RegisterFixturesHook()
 	err = db.InitEngine(t.Context())
 	if !assert.NoError(t, err) {
 		return nil, deferFn

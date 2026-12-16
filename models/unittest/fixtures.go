@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"gitea.dev/models/db"
@@ -24,7 +25,8 @@ type FixturesLoader interface {
 	MarkTableChanged(tableName string)
 }
 
-var fixturesLoader FixturesLoader
+// atomic: the fixtures hook reads it from the server's background goroutines (#207)
+var fixturesLoader atomic.Pointer[FixturesLoader]
 
 // GetXORMEngine gets the XORM engine
 func GetXORMEngine() (x *xorm.Engine) {
@@ -64,6 +66,15 @@ func loadFixtureResetSeqPgsql(e *xorm.Engine) error {
 
 type fixturesHookStruct struct{}
 
+// one shared value, so registering it again is a no-op
+var fixturesHook = &fixturesHookStruct{}
+
+// RegisterFixturesHook makes db.InitEngine add the fixtures hook to each engine it creates, before any goroutine can query it (#207).
+// Call it before the engine is created; an engine built by CreateTestEngine gets the hook there instead.
+func RegisterFixturesHook() {
+	db.RegisterTestEngineHook(fixturesHook)
+}
+
 func cutSpaceForSQL(s string) (string, string, bool) {
 	s = strings.TrimSpace(s)
 	pos := strings.IndexFunc(s, unicode.IsSpace)
@@ -85,6 +96,12 @@ func (f fixturesHookStruct) BeforeProcess(c *contexts.ContextHook) (context.Cont
 	if c.Ctx.Value(db.ContextKeyTestFixtures) != nil {
 		return c.Ctx, nil
 	}
+	// migrations write before InitFixtures builds the loader; its first Load resets every table anyway
+	loaderPtr := fixturesLoader.Load()
+	if loaderPtr == nil {
+		return c.Ctx, nil
+	}
+	loader := *loaderPtr
 	ctx, sql := c.Ctx, c.SQL
 	cmdPart, cmdRemaining, ok := cutSpaceForSQL(sql)
 	if !ok {
@@ -113,28 +130,28 @@ func (f fixturesHookStruct) BeforeProcess(c *contexts.ContextHook) (context.Cont
 		if util.AsciiEqualFold(cmdPart, "INTO") {
 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		}
-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
 	case util.AsciiEqualFold(cmdPart, "MERGE"):
 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		if util.AsciiEqualFold(cmdPart, "INTO") {
 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		}
-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
 	case util.AsciiEqualFold(cmdPart, "UPDATE"):
 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
 	case util.AsciiEqualFold(cmdPart, "DELETE"):
 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		if util.AsciiEqualFold(cmdPart, "FROM") {
 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		}
-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
 	case util.AsciiEqualFold(cmdPart, "TRUNCATE"):
 		cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		if util.AsciiEqualFold(cmdPart, "TABLE") {
 			cmdPart, cmdRemaining, _ = cutSpaceForSQL(cmdRemaining)
 		}
-		fixturesLoader.MarkTableChanged(trimTableNameQuotes(cmdPart))
+		loader.MarkTableChanged(trimTableNameQuotes(cmdPart))
 	default:
 		// should either parse the table name if it changes data, or ignore it
 		panic("unrecognized sql: " + sql)
@@ -150,19 +167,23 @@ func (f fixturesHookStruct) AfterProcess(c *contexts.ContextHook) error {
 // InitFixtures initialize test fixtures for a test database
 func InitFixtures(opts FixturesOptions) (err error) {
 	xormEngine := GetXORMEngine()
-	fixturesLoader, err = NewFixturesLoader(xormEngine, opts)
-	// fixturesLoader = NewFixturesLoaderVendor(xormEngine, opts)
+	loader, err := NewFixturesLoader(xormEngine, opts)
+	// loader, err := NewFixturesLoaderVendor(xormEngine, opts)
+	if err != nil {
+		fixturesLoader.Store(nil)
+	} else {
+		fixturesLoader.Store(&loader)
+	}
 
 	// register the dummy hash algorithm function used in the test fixtures
 	_ = hash.Register("dummy", hash.NewDummyHasher)
 	setting.PasswordHashAlgo, _ = hash.SetDefaultPasswordHashAlgorithm("dummy")
-	xormEngine.AddHook(&fixturesHookStruct{})
 	return err
 }
 
 // LoadFixtures load fixtures for a test database
 func LoadFixtures() error {
-	if err := fixturesLoader.Load(); err != nil {
+	if err := (*fixturesLoader.Load()).Load(); err != nil {
 		return err
 	}
 	// Now if we're running postgres we need to tell it to update the sequences
