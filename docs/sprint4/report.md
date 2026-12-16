@@ -14,11 +14,9 @@ Sprint 4 (Nov 24 – Dec 15) was the last sprint. Its goal was to finish the tea
 
 - **Finishing the team feature, code suggestions in pull request reviews (#151).** S9 (#203) added applying several suggestions through the API and showing their applied state there. Two bugs found while reviewing and testing the feature were fixed: suggestions revealed by "Expand" on the Files tab had no Apply button (#211), and a batch Apply answered "An error occurred" instead of naming the suggestion it refused (#214). #151 was closed on Dec 15.
 - **The calendar feeds left over from Sprint 2's #36.** #101 added a revocable calendar token, so calendar apps can subscribe to private repositories' milestone, issue and pull request feeds. #102 built on it with one personal feed of every deadline assigned to the user, across all their repositories.
-- **Hardening the test suites.** Three flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under the race detector (#185), and a deadlock on MSSQL when a comment is posted during a push (#195). A race at integration test startup (#207): TODO.
+- **Hardening the test suites.** Four flaky tests or data races were fixed: the Vitest shortcut pairing (#171), the mocked clock under the race detector (#185), a deadlock on MSSQL when a comment is posted during a push (#195), and a race at integration test startup (#207).
 
-8 of the 9 issues on the milestone are closed, each by a merged PR. #207: TODO.
-
-**If #207 is not merged by the Dec 15, 11:59 PM deadline:** every TODO for #207 in this report means it was not done this sprint, and arjunsb26's session count (AI Tool Usage) is the number of logs in his Sprint 4 folder, 0 if it is empty. Its spec was reviewed on Dec 14 and its design revised on Dec 15, but the fix was not merged, so it carries over (Future Work). No other issue or PR depends on it, and the rest of this report stands as written.
+All 9 issues on the milestone are closed, each by a merged PR.
 
 ## Sprint 3 Carryovers
 
@@ -58,7 +56,7 @@ Estimated points come from each issue's scope label, as in earlier sprints: smal
 | #185 Integration tests that mock the clock fail under the race detector | Jack-Donohue | 1 | Small | Done (PR #208) |
 | #171 Shortcut tests fail when shortcut.test.ts and repo-issue-edit.test.ts share a Vitest worker | CarsonRackley | 1 | Small | Done (PR #206) |
 | #195 TestPullReviewApplySuggestion fails intermittently on MSSQL | CarsonRackley | 1 | Small | Done (PR #209) |
-| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 1 | Small | TODO |
+| #207 Integration tests can fail under the race detector at startup | arjunsb26 | 2 | Medium (reclassified from small on Dec 15, reason on the issue) | Done (PR #220) |
 | #151 Code suggestions in pull request reviews | Team | — | Large (parent of S1–S9, #211, #214) | Done |
 
 ## Requirements & Design
@@ -73,7 +71,7 @@ Yes. Every issue has a "Spec reviewed" comment from a teammate that says what wa
 - **#203** was reviewed by ab-wm on the evening of Dec 1, before PR #204's first commit.
 - **#211** was reviewed by CarsonRackley on Dec 14, with a re-review the same afternoon, before PR #213's first commit.
 - **#214** was reviewed by controlled-opposition on Dec 14 and re-reviewed after Jack-Donohue's reply, an hour before PR #215's first commit.
-- **#207** was reviewed by CarsonRackley on Dec 14 (changes needed), and arjunsb26 revised the design on Dec 15. Re-review: TODO.
+- **#207** was reviewed by CarsonRackley on Dec 14 (changes needed), then arjunsb26 revised the design and CarsonRackley re-reviewed and approved it on Dec 15, before PR #220's first commit.
 
 **Surprises:**
 
@@ -107,7 +105,7 @@ Every issue records at least one decision with two or more alternatives in its D
 | #102 Personal deadline feed | vvchopra | #36 | [#210](https://github.com/CSCI-435-SE/gitea/pull/210) | vvchopra | controlled-opposition | Merged | One calendar feed of every issue and pull request deadline assigned to the user, across the repositories they can read, opened with #101's token |
 | #211 Apply on revealed lines | vvchopra | #151 | [#213](https://github.com/CSCI-435-SE/gitea/pull/213) | vvchopra | controlled-opposition | Merged | Suggestions revealed by "Expand" on the Files tab get Apply and Add to batch, for viewers who can push |
 | #214 Batch Apply errors | Jack-Donohue | #151 | [#215](https://github.com/CSCI-435-SE/gitea/pull/215) | Jack-Donohue | ab-wm | Merged | A refused batch names the suggestion that stopped it, and the batch's comments load in bulk |
-| #207 Fixtures hook at startup | arjunsb26 | — | TODO | TODO | TODO | TODO | The fixtures hook is on the engine before cron tasks start, so integration test startup has no data race |
+| #207 Fixtures hook at startup | arjunsb26 | — | [#220](https://github.com/CSCI-435-SE/gitea/pull/220) | arjunsb26 | CarsonRackley | Merged | The fixtures hook is on the engine before cron tasks start, so integration test startup has no data race |
 
 Every code PR above has `Closes #<N>`, is on the `Sprint 4` milestone, has `## Test Evidence` and `## Tech Debt` sections, and was merged after a teammate approved its latest commit. Each has a rubric review that states what was checked (D4); on #205 that review requested changes, and the re-approval after the fix only said the changes looked good. CodeRabbit also commented on every code PR as an automated first pass.
 
@@ -121,15 +119,15 @@ Other PRs merged this sprint, outside the issue table:
 
 Tests were written against each acceptance criterion, with expected values taken from the criteria, the issue discussion or upstream behaviour, never from the code's output. Each PR's Test Evidence table maps every AC to its test and says which tests AI wrote.
 
-- **Go unit tests:** #204, #205, #208, #209, #210, #213, #215, and #207's PR: TODO
+- **Go unit tests:** #204, #205, #208, #209, #210, #213, #215, #220
 - **Integration tests** through the full HTTP request path, on SQLite, MySQL, MSSQL and PostgreSQL in CI: #204, #205, #209, #210, #213, #215
 - **Migration test:** #205 (the calendar token table)
 - **Vitest:** #206
-- **Race detector runs:** #208 ran the affected tests repeatedly under `-race`, as supporting evidence next to its unit test (below). #207: TODO.
+- **Race detector runs:** #208 and #220 ran the affected tests repeatedly under `-race` (#220: `TestVersion` 20 times, 20 clean), as supporting evidence next to their unit tests (below).
 
 Changes we couldn't fully test automatically:
 
-- **Timing-dependent failures (#185, #195).** Clean CI runs alone don't prove a race or deadlock is gone. #185's unit test is reported by `-race` on every run without the fix, with repeated `-race` runs as supporting evidence. #195's deadlock was reproduced on a local SQL Server, and its integration test posts a review comment during a push sync.
+- **Timing-dependent failures (#185, #195, #207).** Clean CI runs alone don't prove a race or deadlock is gone. #185's unit test is reported by `-race` on every run without the fix, and #207's unit test checks that the hook is on each engine once, without needing the race detector, with repeated `-race` runs as supporting evidence. #195's deadlock was reproduced on a local SQL Server, and its integration test posts a review comment during a push sync.
 - **#101's Copy button and confirmation dialogs** need a real browser clipboard and a person clicking through, so they were checked by hand in Chrome, as PR #205's Test Evidence records.
 - **A real calendar app (#101, #102).** The tests check the iCalendar output and its headers, not how a particular calendar app shows it.
 
@@ -394,7 +392,7 @@ Arjun Bhat
 | **Arjun Bhat (arjunsb26)** | |
 | --- | --- |
 | Tools Used | Claude Code (VS Code extension) + SpecStory |
-| Total Sessions | TODO |
+| Total Sessions | None in the folder as of Dec 15, 10 PM |
 | Link to logs | [https://github.com/CSCI-435-SE/gitea/tree/main/ai-logs/sprint4/arjunsb26](https://github.com/CSCI-435-SE/gitea/tree/main/ai-logs/sprint4/arjunsb26) |
 | Lessons learned | Claude is a go-getter and very proactive, unprompted it will (for instance when I asked if new changes would break anything, it said it would be easier to test itself than explain and did exactly so) |
 
@@ -437,7 +435,7 @@ v1.27.3-csci435-s4
 
 ## Project Summary
 
-Our Sprint 0 release, `v1.27.3-csci435-s0`, was upstream Gitea 1.27.3 with the course setup. Since then, the team closed 56 issues on the Sprint 1–4 milestones. The system can now do these things it couldn't before:
+Our Sprint 0 release, `v1.27.3-csci435-s0`, was upstream Gitea 1.27.3 with the course setup. Since then, the team closed 57 issues on the Sprint 1–4 milestones. The system can now do these things it couldn't before:
 
 - **Code suggestions in reviews (Sprints 3–4, #151).** Reviewers suggest an exact change on one line or a range, from the comment form or a reply. The PR author applies one or several in a single commit from the Files tab or the API, and each suggestion records who applied it and in which commit.
 - **Deadlines in calendars (Sprints 2 and 4, #36).** A repository calendar view of milestone and issue deadlines (#98), and iCalendar feeds for public repositories (#100), private ones with a revocable token (#101), and a personal feed across all of a user's repositories (#102).
@@ -447,7 +445,7 @@ Our Sprint 0 release, `v1.27.3-csci435-s0`, was upstream Gitea 1.27.3 with the c
 - **Accessibility.** An accessible `<aria-menu>` component that replaced Fomantic menus across the navbar, footer, comment menus and many page menus (#61–#64, #108–#110), with a Playwright keyboard regression suite (#65).
 - **Security.** Organisations can require two-factor authentication for members and collaborators (#35).
 
-**What works better:** `main` now runs every test suite after each merge and on sprint tags (#181), and failed e2e tests keep a Playwright trace (#186). Three flaky tests and races were fixed this sprint (#171, #185, #195), and #207: TODO.
+**What works better:** `main` now runs every test suite after each merge and on sprint tags (#181), and failed e2e tests keep a Playwright trace (#186). Four flaky tests and races were fixed this sprint (#171, #185, #195, #207).
 
 **What changed most:** the pull request review code (review comments in `models/issues`, applying suggestions in `services/repository/files` and `services/pull`, the Files tab in `routers/web/repo` and its templates and TypeScript), then notifications, the feed routes, and the frontend menus and shortcuts in `web_src/js`.
 
@@ -477,7 +475,7 @@ Gitea is large: a Go backend in layers (`models`, `services`, `routers`), Go tem
 | D1 | Sprint backlog | [Sprint 4 milestone](https://github.com/CSCI-435-SE/gitea/milestone/5), each issue assigned and scoped with a justification |
 | D2 | Requirements specs, peer-reviewed | Every issue in the course format, each with a "Spec reviewed" comment that says what was checked, before its PR |
 | D3 | Design decisions with at least two alternatives | In each issue's Design Decision section |
-| D4 | PRs with Test Evidence and Tech Debt | 8 code PRs merged (#207: TODO), each approved on its latest commit with a review that says what was checked |
+| D4 | PRs with Test Evidence and Tech Debt | 9 code PRs merged, each approved on its latest commit with a review that says what was checked |
 | D5 | AI logs | `ai-logs/sprint4/<username>/` for each member, linked from each issue's AI Assistance comment |
 | D6 | Final report | This document |
 | D7 | Final release | Tag `v1.27.3-csci435-s4` on the final `main` commit, with a GitHub release (Release, above) |
@@ -494,9 +492,9 @@ Gitea is large: a Go backend in layers (`models`, `services`, `routers`), Go tem
 
 ### What slowed the team down
 
-- **Late merges again.** #102, #211 and #214 merged on the evening of Dec 15, the due date, and #211 and #214 were only filed on Dec 14.
+- **Late merges again.** #102, #211, #214 and #207 merged on the evening of Dec 15, the due date, and #211 and #214 were only filed on Dec 14.
 - **A thin re-approval.** #205's re-approval only said the changes looked good, without saying what was re-checked, which the Sprint 4 rules count against.
-- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that review.
+- **#207 waited.** It was filed on Dec 3, but its spec wasn't reviewed until Dec 14, and its first design had to be revised after that review. Its PR was opened and merged two hours before the deadline.
 
 ### If there were a next sprint
 
@@ -507,5 +505,4 @@ Gitea is large: a Go backend in layers (`models`, `services`, `routers`), Go tem
 
 There is no Sprint 5. If work continued, this would come next:
 
-- #207, if its PR was not merged by the deadline: implement the revised design (the fixtures hook added in `InitEngine`, and the loader as an atomic pointer).
 - Link #61 and #62 in the code comments of the two WebKit Tab-order skips (`aria-menu.test.ts:44`, `menus.test.ts:54`).
